@@ -10,12 +10,12 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(after(1));
 });
 
-for (const path of ["/", "/history/", "/accuracy/"]) {
+for (const path of ["/", "/history/", "/accuracy/", "/pipeline/"]) {
   test(`${path} is accessible and fits the screen`, async ({ page }, info) => {
     const blocked: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") blocked.push(m.text()); });
     await page.goto(path);
-    await expect(page.locator(path === "/" ? "#headline a" : path === "/history/" ? "#weeks figure >> nth=2" : "#by-lead svg[role=img]")).toBeVisible();
+    await expect(page.locator(path === "/" ? "#headline a" : path === "/history/" ? "#weeks figure >> nth=2" : path === "/pipeline/" ? ".calendar" : "#by-lead svg[role=img]")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(blocked).toEqual([]);
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
@@ -124,4 +124,48 @@ test("look back opens on this week and says when records are not in yet", async 
   await page.goto("/history/");
   await expect(page.locator(".card h2")).toHaveText(["2026", "2025", "2024"]);
   await expect(page.locator(".card").first()).toContainText("No official records yet");
+});
+
+test("a track record needs 30 checked forecasts, and never borrows another city's", async ({ page }) => {
+  await page.goto("/");
+  const records = page.locator("#days .record");
+  await expect(records.nth(1)).toHaveText("Typical miss this far ahead: high 2.0°");
+  await expect(records.first()).toHaveText("Track record: still collecting (12 of 30)"); // today: only tonight's low is a day ahead
+  await page.getByRole("radio", { name: "South Bend" }).check({ force: true });
+  await expect(records.nth(1)).toHaveText("Track record: still collecting (0 of 30)");
+});
+
+test("the accuracy chart names every line without overlap", async ({ page }) => {
+  await page.goto("/accuracy/");
+  await expect(page.locator("#by-lead svg[role=img]")).toBeVisible();
+  const names = page.locator(".plot text.name"), legend = page.locator(".plot .legend span");
+  const shown = (await names.count()) ? names : legend;
+  await expect(shown).toHaveCount(4);
+  if (shown === names) {
+    const ys = (await names.evaluateAll((all) => all.map((e) => Number(e.getAttribute("y"))))).sort((a, b) => a - b);
+    for (let i = 1; i < ys.length; i++) expect(ys[i]! - ys[i - 1]!).toBeGreaterThanOrEqual(17.9);
+  }
+});
+
+const pipeline = JSON.parse(readFileSync("tests/fixtures/pipeline.json", "utf8"));
+test("the pipeline page explains each day", async ({ page }) => {
+  await page.goto("/pipeline/");
+  await expect(page.locator("h1")).toHaveText("Every part of the pipeline is working");
+  await expect(page.locator(".calendar li")).toHaveCount(45);
+  const cut = await page.locator("table").evaluateAll((all) => all.filter((t) => t.scrollWidth > t.parentElement!.clientWidth).length);
+  expect(cut, "tables wider than the page").toBe(0);
+  await page.locator(".day.missed").focus();
+  await expect(page.locator("#day-note")).toContainText("missed. No run.");
+  await expect(page.getByText("41 good, 3 partial and 1 missed")).toBeVisible();
+});
+
+test("the pipeline page cannot look healthy when it is not", async ({ page }) => {
+  const broken = structuredClone(pipeline);
+  broken.parts[2].last_good = new Date(Date.parse(broken.generated_at) - 4 * 8.64e7).toISOString();
+  await page.route("**/live/pipeline.json", (r) => r.fulfill({ json: broken }));
+  await page.goto("/pipeline/");
+  await expect(page.locator("h1")).toHaveText("GFS model is behind");
+  await page.clock.setFixedTime(after(72)); // and if the health job itself stops
+  await page.reload();
+  await expect(page.locator("#stale")).toContainText("This status is 3 days old");
 });

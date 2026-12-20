@@ -73,12 +73,12 @@ def test_other_projects_and_recoveries_are_ignored(breaker, message):
 def test_project_limit_keeps_archive_and_site(breaker):
     aws = Fake()
     breaker(event("pause-all"), client=aws)
-    assert aws.paused == ["forecast-check-collect", "forecast-check-transform"] and not aws.updates
+    assert aws.paused == ["forecast-check-collect", "forecast-check-transform", "forecast-check-health"] and not aws.updates
 
 
 def test_account_limit_stops_everything_even_if_one_step_fails(breaker):
     aws = Fake(fail=("forecast-check-refresh",))
     breaker(event("shutdown"), client=aws)
-    assert aws.paused == ["forecast-check-collect", "forecast-check-transform"]
+    assert aws.paused == ["forecast-check-collect", "forecast-check-transform", "forecast-check-health"]
     assert aws.updates[0]["Id"] == "SITE" and aws.updates[0]["DistributionConfig"] == {"Enabled": False, "Comment": "kept"}
     assert aws.mail[0]["Subject"].startswith("URGENT") and len(aws.mail[0]["Subject"]) < 100

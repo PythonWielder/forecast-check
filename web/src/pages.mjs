@@ -30,12 +30,13 @@ const shell = ({ path, title, description, body, script, css }) => `<!DOCTYPE ht
     <a href="/"${path === "/" ? ' aria-current="page"' : ""}>Now</a>
     <a href="/history/"${path === "/history/" ? ' aria-current="page"' : ""}>Look back</a>
     <a href="/accuracy/"${path === "/accuracy/" ? ' aria-current="page"' : ""}>Accuracy</a>
+    <a href="/pipeline/"${path === "/pipeline/" ? ' aria-current="page"' : ""}>Pipeline</a>
   </nav>
   <main>${body}
     <noscript><p>This page needs JavaScript to load the latest data. For forecasts, visit <a href="https://www.weather.gov">weather.gov</a>.</p></noscript>
   </main>
   <footer>
-    <p>Forecasts and observations: National Weather Service and NOAA. Past model forecasts: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), summarized here. Not affiliated with or endorsed by NOAA or the National Weather Service.</p>
+    <p>Forecasts and observations: National Weather Service and NOAA. Past model forecasts: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), summarized here. MOS and airport report archives: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet</a>. Not affiliated with or endorsed by NOAA or the National Weather Service.</p>
     <p><a href="https://github.com/PythonWielder/forecast-check">Source code</a> by <a href="https://dan.sharlay.com">Dan Sharlay</a></p>
   </footer>
 </body>
@@ -81,6 +82,16 @@ export const pages = (assets) => ({
       <div class="pick" id="pick"></div>
       <p class="notice" id="stale" role="status" hidden></p>
       <div id="weeks"></div>
+    </div>`,
+  }),
+  "pipeline/index.html": shell({
+    ...assets, path: "/pipeline/", title: "Pipeline – Indiana Forecast Check",
+    description: "Whether the data behind Indiana Forecast Check is arriving, current and passing its checks.",
+    body: `
+    <div id="pipeline" class="sheet">
+      <h1 id="takeaway">Pipeline status</h1>
+      <p class="notice" id="stale" role="status" hidden></p>
+      <div id="status"></div>
     </div>`,
   }),
   "404.html": shell({

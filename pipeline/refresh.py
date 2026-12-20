@@ -2,7 +2,6 @@
 
 Standard library and boto3 only, so nothing here can age out of a dependency.
 """
-import gzip
 import hashlib
 import json
 import os
@@ -220,27 +219,7 @@ def run(store, cities, now=None, get=fetch):
     return result
 
 
-class S3Store:
-    def __init__(self, raw_bucket, data_bucket):
-        import boto3
-        self.s3, self.raw, self.data = boto3.client("s3"), raw_bucket, data_bucket
-
-    def read_json(self, key):
-        try:
-            return json.loads(self.s3.get_object(Bucket=self.data, Key=key)["Body"].read())
-        except self.s3.exceptions.NoSuchKey:
-            return None
-
-    def write_json(self, key, value):
-        self.s3.put_object(
-            Bucket=self.data, Key=key, Body=json.dumps(value, separators=(",", ":")).encode(),
-            ContentType="application/json", CacheControl="public, max-age=60, s-maxage=300",
-        )
-
-    def write_raw(self, key, text):
-        self.s3.put_object(Bucket=self.raw, Key=key, Body=gzip.compress(text.encode(), mtime=0), ContentType="application/gzip")
-
-
 def handler(event, context):
+    from store import S3Store
     cities = json.loads((Path(__file__).parent / "locations.json").read_text(encoding="utf-8"))
     return run(S3Store(os.environ["RAW_BUCKET"], os.environ["DATA_BUCKET"]), cities)

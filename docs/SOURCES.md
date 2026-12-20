@@ -8,7 +8,8 @@ Checked with live requests on 2026-12-20.
 | Airport observation | `api.weather.gov/stations/{id}/observations/latest` | Display only |
 | Past GFS forecasts | `previous-runs-api.open-meteo.com/v1/forecast`, model `gfs_seamless` | Fixed offsets of 1 to 7 days. CC BY 4.0, credited on every page |
 | Daily climate records | `ncei.noaa.gov/access/services/data/v1`, dataset `daily-summaries` | The newest record was 14 days old |
-| GFS MOS | `mesonet.agron.iastate.edu/cgi-bin/request/mos.py`, models `GFS` and `MEX` | Returns HTTP 429 to back-to-back requests. Not used yet |
+| MOS | `mesonet.agron.iastate.edu/cgi-bin/request/mos.py`, models `GFS` and `MEX` | `n_x` is the high at 00 UTC and the low at 12 UTC; `p12` is the rain chance for the 12 hours ending then. Returns HTTP 429 to back-to-back requests, so we wait 6 seconds between them |
+| Airport reports | `mesonet.agron.iastate.edu/cgi-bin/request/asos.py`, with the raw `metar` | Station names drop the K. The remarks carry true six-hour highs (`1sTTT`) and lows (`2sTTT`) near 00, 06, 12 and 18 UTC |
 | NDFD archive | `s3://noaa-ndfd-pds/wmo/` | Files found from April 16, 2020. Not used yet |
 
 ## Open-Meteo coverage (Fort Wayne, one-day offset, UTC)
@@ -31,4 +32,6 @@ Checked with live requests on 2026-12-20.
 
 Lafayette is complete enough to keep. Its snowfall is not: almost nothing was recorded from 1998 on, apart from 2011 to 2013.
 
-Still to verify: Open-Meteo's current free-tier limits, and the exact hours official highs and lows cover.
+Official highs cover 7 AM to 7 PM and lows 7 PM to 8 AM, local standard time, read from `validTime` in the gridpoint data.
+
+Open-Meteo's free tier allows 10,000 calls a day for non-commercial use, such as a personal site without ads or subscriptions, and requires credit. Large requests count as several calls: our daily update counts as about 11.

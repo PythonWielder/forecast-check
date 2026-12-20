@@ -1,0 +1,277 @@
+{
+ "generated_at": "2026-12-20T15:35:08+00:00",
+ "results_at": "2026-12-20T15:35:08+00:00",
+ "parts": [
+  {
+   "name": "The hourly official forecast",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  },
+  {
+   "name": "Airport readings",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  },
+  {
+   "name": "GFS model",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  },
+  {
+   "name": "MOS, extended range",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  },
+  {
+   "name": "MOS, short range",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  },
+  {
+   "name": "NOAA daily records",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  },
+  {
+   "name": "The daily update",
+   "last_good": "2026-12-20T15:35:08+00:00"
+  }
+ ],
+ "checks": {
+  "One row per source, city, variable, date, period and lead": "passed",
+  "Temperatures between -40 and 120": "passed"
+ },
+ "sources": {
+  "openmeteo_gfs": {
+   "rows": 1000,
+   "first_date": "2021-03-25",
+   "last_date": "2026-12-18"
+  },
+  "nws_mos": {
+   "rows": 900,
+   "first_date": "2021-03-25",
+   "last_date": "2026-12-18"
+  }
+ },
+ "days": [
+  {
+   "date": "2026-11-06",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-07",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-08",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-09",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-10",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-11",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-12",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-13",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-14",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-15",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-16",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-17",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-18",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-19",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-20",
+   "status": "partial",
+   "note": "NOAA daily records: 3 of 5 cities"
+  },
+  {
+   "date": "2026-11-21",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-22",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-23",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-24",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-25",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-26",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-27",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-28",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-29",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-11-30",
+   "status": "missed",
+   "note": "No run"
+  },
+  {
+   "date": "2026-12-01",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-02",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-03",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-04",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-05",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-06",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-07",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-08",
+   "status": "partial",
+   "note": "NOAA daily records: 3 of 5 cities"
+  },
+  {
+   "date": "2026-12-09",
+   "status": "partial",
+   "note": "NOAA daily records: 3 of 5 cities"
+  },
+  {
+   "date": "2026-12-10",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-11",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-12",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-13",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-14",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-15",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-16",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-17",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-18",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-19",
+   "status": "good",
+   "note": "Every source, every city"
+  },
+  {
+   "date": "2026-12-20",
+   "status": "good",
+   "note": "Every source, every city"
+  }
+ ]
+}

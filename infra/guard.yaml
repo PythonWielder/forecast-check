@@ -105,7 +105,7 @@ Resources:
 
           PREFIX = "forecast-check-"
           ARCHIVE = PREFIX + "refresh"
-          JOBS = [ARCHIVE, PREFIX + "collect", PREFIX + "transform"]
+          JOBS = [ARCHIVE, PREFIX + "collect", PREFIX + "transform", PREFIX + "health"]
 
 
           def plan(topic, message):
@@ -287,6 +287,21 @@ Resources:
       Period: 3600
       EvaluationPeriods: 1
       Threshold: 1800000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+  HealthInvocationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-health-invocations
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-health }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 6
       ComparisonOperator: GreaterThanOrEqualToThreshold
       TreatMissingData: notBreaching
       AlarmActions: [!Ref PauseJob]

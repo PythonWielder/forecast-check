@@ -1,5 +1,5 @@
 @font-face { font-family: "Archivo"; src: url("@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-:root { --ink: #1a2747; --soft: #4a5570; --sheet: #f3f8fc; --line: #d3dfe9; --edge: #e2764a; --gfs: #257de0; --baseline: #66718a; }
+:root { --ink: #1a2747; --soft: #4a5570; --sheet: #f3f8fc; --line: #d3dfe9; --edge: #e2764a; --gfs: #257de0; --mos: #f47230; --baseline: #66718a; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { min-width: 320px; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 0 1.25rem; background: linear-gradient(115deg, #9ccfee 50%, #73b5e5 50%) fixed; color: var(--ink); font: 400 1.0625rem/1.5 "Archivo", system-ui, sans-serif; }
 nav, main, footer { width: 100%; max-width: 60rem; }
@@ -81,8 +81,8 @@ h2 { font-size: 1.375rem; font-stretch: 115%; letter-spacing: -.02em; }
 
 figcaption { margin-bottom: .75rem; }
 figcaption strong { display: block; font-size: 1.1875rem; }
-.plot { position: relative; }
-.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.frame { position: relative; }
+.frame > svg { display: block; width: 100%; height: auto; overflow: visible; }
 .plot text { fill: var(--soft); font-size: 14px; }
 .plot text.name { fill: var(--ink); font-weight: 500; }
 .grid { stroke: var(--line); }
@@ -90,10 +90,17 @@ figcaption strong { display: block; font-size: 1.1875rem; }
 .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .dot { stroke: var(--sheet); stroke-width: 2; }
 .series.openmeteo_gfs, .key.openmeteo_gfs { stroke: var(--gfs); } .dot.openmeteo_gfs { fill: var(--gfs); }
+.series.nws_mos, .key.nws_mos { stroke: var(--mos); } .dot.nws_mos { fill: var(--mos); }
 .series.climatology, .key.climatology, .series.persistence, .key.persistence { stroke: var(--baseline); } .dot.climatology, .dot.persistence { fill: var(--baseline); }
 .tip { position: absolute; top: 0; pointer-events: none; padding: .6rem .8rem; border-radius: 4px; background: #fff; box-shadow: 0 4px 14px rgb(26 39 71 / .25); font-size: .9375rem; white-space: nowrap; }
 .tip svg { display: inline-block; width: 16px; height: 4px; margin-right: .4rem; vertical-align: middle; }
 .key { stroke-width: 4; }
+#status > * + * { margin-top: .75rem; } #status > h2:not(:first-child) { margin-top: 2rem; }
+.calendar { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; }
+.day { width: 1.75rem; height: 1.75rem; border: 2px solid var(--ink); border-radius: 4px; font: 700 1rem/1 "Archivo", system-ui, sans-serif; cursor: pointer; }
+.day.good { background: var(--ink); color: #fff; } .day.partial { background: #ffd9b8; color: var(--ink); } .day.missed { background: #fff; color: #a3290b; border-color: #a3290b; }
+.checks, .links { padding-left: 1.25rem; }
+.plain td, .plain th { text-align: left; } .plain td { white-space: nowrap; } .plain tbody th { font-weight: 500; }
 details { margin-top: 1rem; }
 summary { cursor: pointer; font-weight: 500; }
 .scroll { overflow-x: auto; }
@@ -103,7 +110,8 @@ th:first-child { text-align: left; }
 
 @media (max-width: 34rem) { .cards, .cards.three { grid-template-columns: 1fr; } }
 @media (max-width: 40rem) {
-  nav { gap: 0 1rem; } nav .brand { font-size: 1rem; font-stretch: 105%; }
+  .plain td { white-space: normal; }
+  nav { gap: 0 1.25rem; } nav .brand { flex-basis: 100%; }
   .charts { grid-template-columns: 1fr; }
   .days li { grid-template-columns: 1fr 1fr 1.6fr; }
   .days .when, .days .short, .days .record { grid-column: 1 / -1; }

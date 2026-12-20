@@ -5,7 +5,7 @@ import boto3
 
 aws = boto3.Session(profile_name=os.environ.get("AWS_PROFILE"), region_name="us-east-1")
 functions = aws.client("lambda")
-for job in ("refresh", "collect", "transform"):
+for job in ("refresh", "collect", "transform", "health"):
     name = f"forecast-check-{job}"
     try:
         paused = functions.get_function_concurrency(FunctionName=name).get("ReservedConcurrentExecutions") == 0

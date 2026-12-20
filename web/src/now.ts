@@ -1,4 +1,4 @@
-import { CITIES, CityNow, Period, loadAccuracy, loadLive, scores } from "./data";
+import { CITIES, CityNow, Period, Track, loadAccuracy, loadLive, loadTracks, scores } from "./data";
 import { byId, choice, h, showAge } from "./dom";
 import { showHourly } from "./hourly";
 
@@ -25,7 +25,19 @@ function temp(label: string, p?: Period) {
   return h("div", { class: "temp" }, p ? degrees(p.temp_f) : "–", h("small", {}, label));
 }
 
-function show(city: CityNow) {
+const ENOUGH = 30;
+/** How far off the official forecast has been this far ahead. A night is scored on the morning it ends, so it counts one day more. */
+export function trackRecord(tracks: Track[], city: string, date: string, today: string) {
+  const ahead = Math.round((Date.parse(date) - Date.parse(today)) / 8.64e7);
+  const found = ([["high", "temp_max", ahead], ["low", "temp_min", ahead + 1]] as const)
+    .map(([name, variable, lead]) => ({ name, ...tracks.find((t) => t.city_key === city && t.variable_key === variable && t.lead_days === lead) }));
+  const ready = found.filter((t) => (t.n ?? 0) >= ENOUGH).map((t) => `${t.name} ${(t.sum_abs_error! / t.n!).toFixed(1)}°`);
+  if (ready.length) return `Typical miss this far ahead: ${ready.join(", ")}`;
+  return `Track record: still collecting (${Math.max(...found.map((t) => t.n ?? 0))} of ${ENOUGH})`;
+}
+
+function show(key: string, city: CityNow, tracks: Track[]) {
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: city.time_zone });
   const clock = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: city.time_zone, weekday: "short", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
   const o = city.observation;
   byId("latest").textContent = o && o.temp_f !== null ? `${degrees(o.temp_f)} at the airport${o.text ? `, ${o.text.toLowerCase()}` : ""} (${clock(o.time)})` : "No recent airport reading.";
@@ -43,20 +55,23 @@ function show(city: CityNow) {
       h("p", { class: "short" }, (day ?? night)!.short),
       temp("High", day), temp("Low", night),
       h("div", { class: "temp" }, chance === null ? "–" : `${chance}%`, h("small", {}, chance === null ? "Rain chance" : rainLabel)),
-      h("small", { class: "record" }, "Track record: still collecting"));
+      h("small", { class: "record" }, trackRecord(tracks, key, date, today)));
   }));
   byId("times").textContent = f
-    ? `National Weather Service forecast, issued ${clock(f.issued_at)} and last checked ${clock(f.updated_at)}. The rain chance is the higher of the day’s and the night’s. A track record appears once 30 official forecasts have been checked against what happened.`
+    ? `National Weather Service forecast, issued ${clock(f.issued_at)} and last checked ${clock(f.updated_at)}. The rain chance is the higher of the day’s and the night’s. Each day’s track record appears once 30 official forecasts made that far ahead have been checked against what happened.`
     : "The forecast is not available right now.";
   if (f) showAge(f.updated_at, 3, "This forecast");
 }
 
 export async function nowPage() {
   const live = await loadLive();
-  const render = () => { const c = live.cities[city()]; if (c) show(c); };
+  let tracks: Track[] = [];
+  const render = () => { const c = live.cities[city()]; if (c) show(city(), c, tracks); };
   const city = choice("city", "City", CITIES, render);
   render();
-  // The forecast is complete without this line, so a failure here is not worth an error message
+  // The forecast is complete without the scores, so a failure from here on is not worth an error message
+  tracks = await loadTracks().catch(() => []);
+  if (tracks.length) render();
   const accuracy = await loadAccuracy().catch(() => null);
   const three = scores(accuracy?.cells ?? [], "temp_max", "fort-wayne").find((x) => x.source === "openmeteo_gfs" && x.lead === 3);
   if (three && three.n >= 30) {

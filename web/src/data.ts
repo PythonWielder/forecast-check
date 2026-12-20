@@ -17,6 +17,12 @@ export interface Cell {
   city_key: string; variable_key: string; source_key: string; lead_days: number; n: number;
   sum_error: number; sum_abs_error: number; sum_sq_error: number; first_date: string; last_date: string;
 }
+export interface Track { city_key: string; variable_key: string; lead_days: number; n: number; sum_abs_error: number }
+export interface Pipeline {
+  generated_at: string; results_at: string | null; parts: { name: string; last_good: string }[]; checks: Record<string, string>;
+  sources: Record<string, { rows: number; first_date: string; last_date: string }>;
+  days: { date: string; status: "good" | "partial" | "missed"; note: string }[];
+}
 interface Manifest { built_at: string; files: Record<string, string> }
 
 async function json<T>(url: string): Promise<T> {
@@ -24,10 +30,15 @@ async function json<T>(url: string): Promise<T> {
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return r.json() as Promise<T>;
 }
+export const loadPipeline = () => json<Pipeline>("/live/pipeline.json");
 export const loadLive = () => json<Live>("/live/current.json");
 export async function loadAccuracy() {
   const manifest = await json<Manifest>("/marts/v1/manifest.json");
   return { builtAt: manifest.built_at, cells: await json<Cell[]>(manifest.files["accuracy.json"]!) };
+}
+/** Scores of the official forecast alone. */
+export async function loadTracks() {
+  return json<Track[]>((await json<Manifest>("/marts/v1/manifest.json")).files["track.json"]!);
 }
 
 export interface Observed { start: string; high: (number | null)[]; low: (number | null)[]; rain: (number | null)[]; snow: (number | null)[] }
@@ -38,7 +49,7 @@ export async function loadObserved(city: string) {
 }
 
 export const SOURCE_NAMES: Record<string, string> = {
-  openmeteo_gfs: "GFS model", climatology: "Long-term normal", persistence: "Repeat the last day",
+  nws_official: "National Weather Service", nws_mos: "MOS (corrected model)", openmeteo_gfs: "GFS model", climatology: "Long-term normal", persistence: "Repeat the last day",
 };
 export const CITIES: [string, string][] = [
   ["fort-wayne", "Fort Wayne"], ["south-bend", "South Bend"], ["indianapolis", "Indianapolis"], ["lafayette", "Lafayette"], ["evansville", "Evansville"],

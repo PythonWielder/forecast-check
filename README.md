@@ -20,23 +20,26 @@ Weather sites show you a forecast and forget it. This one keeps every official f
 
 | At a glance | |
 |---|---|
-| **Data** | 180,166 GFS model forecasts checked across five cities, from March 2021, each measured against simple guesses. Daily weather records from 1991 |
+| **Data** | 180,166 forecasts from the GFS model and 290,008 from MOS, its corrected version, checked across five cities from March 2021 and measured against simple guesses. Daily weather records from 1991 |
 | **Pipeline** | Python and DuckDB on AWS Lambda and S3. No servers, no databases |
 | **Website** | TypeScript with hand-drawn SVG charts. No framework, no tracking |
 | **Trust** | A second program, sharing no code with the first, recalculates random results from the raw files |
+| **Upkeep** | Collects, checks and publishes itself every day. Catches up after missed days and emails when something needs a person |
 | **Cost** | Built to stay under $2 a month, with a breaker that shuts it down if it doesn't |
 
 **Contents:** [What the data shows](#what-the-data-shows) · [Architecture](#architecture) · [The archive](#never-lose-a-forecast) · [Can you trust it?](#can-you-trust-the-numbers) · [Data model](#data-model) · [Cost breaker](#a-project-that-cant-run-up-a-bill) · [Decisions](#decisions-and-trade-offs) · [Run it](#run-it-yourself) · [Status](#status)
 
 ## What the data shows
 
-These are results for **GFS, NOAA's global computer model**. They are not the National Weather Service forecast, which people edit. That comparison is coming.
+These are results for **GFS, NOAA's global computer model**, and **MOS, which corrects GFS with each airport's own history**. Neither is the National Weather Service forecast, which people edit. That comparison is coming.
 
-### 1. A week ahead, the model still beats a good guess, but not by much
+### 1. A week ahead, the model still beats a good guess, but by much less
 
-![Average miss by days ahead. GFS grows from 2.9 degrees at one day to 5.7 at seven. The long-term normal misses by 7.7 and repeating the last day by 8.3 to 10.4](docs/img/error-by-lead.svg)
+![Average miss by days ahead. GFS grows from 2.9 degrees at one day to 5.9 at seven, and MOS is nearly the same. The long-term normal misses by 7.8 and repeating the last day by 8.5 to 10.6](docs/img/error-by-lead.svg)
 
-One day ahead, GFS misses the high by 2.9° on average. Seven days ahead it misses by 5.7°, while simply using the long-term normal for the date misses by 7.7°.
+One day ahead, GFS misses the daytime high by 2.9° on average. Seven days ahead it misses by 5.9°, while simply using the long-term normal for the date misses by 7.8°.
+
+MOS helps most two to four days out, by 0.2° to 0.3°. GFS has [a head start](docs/METHODOLOGY.md) in this comparison, because its archived values were forecast later than the matching MOS.
 
 ### 2. It runs too cold in spring
 
@@ -54,7 +57,7 @@ In April, highs come in 2.9° too cold on average. In August the lean nearly dis
 
 When the model calls for rain tomorrow, it rains 76% of the time. Seven days out, 46%. Rain means at least 0.01 inch, and rain forecasts start in January 2024.
 
-<sub>Forecasts from March 24, 2021 to December 6, 2026. Redraw every chart with `python scripts/readme_charts.py data/out`.</sub>
+<sub>Charts drawn December 20, 2026; the dates are on each one. The first covers 7 AM to 7 PM, the others NOAA's midnight-to-midnight day. Redraw them with `python scripts/readme_charts.py data`.</sub>
 
 ## Architecture
 
@@ -63,26 +66,34 @@ flowchart LR
     subgraph gov["Public data"]
         nws["Weather Service<br/>official forecast"]
         om["Open-Meteo<br/>past GFS forecasts"]
-        noaa["NOAA<br/>what happened"]
+        iem["Iowa State archive<br/>MOS, airport reports"]
+        noaa["NOAA<br/>daily records"]
     end
 
     subgraph aws["AWS"]
-        job["Lambda<br/>every hour"]
+        job["Refresh<br/>every hour"]
+        col["Collect<br/>every day"]
+        tr["Transform<br/>DuckDB, every day"]
+        health["Health check<br/>every day"]
         raw[("S3 raw<br/>kept forever")]
         live[("S3 live<br/>latest forecast")]
         marts[("S3 marts<br/>checked results")]
         cf["CloudFront"]
     end
 
-    tr["DuckDB transform<br/>builds and checks"]
     you(["🧭 Visitor's browser"])
+    mail(["✉️ Email if it needs a person"])
 
     nws --> job
     job --> raw
     job --> live
-    om -- "backfill" --> raw
-    noaa -- "backfill" --> raw
+    om --> col
+    iem --> col
+    noaa --> col
+    col --> raw
     raw --> tr --> marts
+    marts --> health --> live
+    health --> mail
     live --> cf
     marts --> cf
     cf --> you
@@ -90,12 +101,12 @@ flowchart LR
     classDef sky fill:#9ccfee,stroke:#1a2747,color:#1a2747
     classDef data fill:#f3f8fc,stroke:#1a2747,color:#1a2747
     classDef warm fill:#e2764a,stroke:#1a2747,color:#1a2747
-    class job,cf,tr sky
-    class raw,live,marts,nws,om,noaa data
-    class you warm
+    class job,col,health,cf,tr sky
+    class raw,live,marts,nws,om,iem,noaa data
+    class you,mail warm
 ```
 
-The hourly job runs on its own in AWS. The transform still runs by hand; moving it to a daily schedule is next. Visitors never call the Weather Service, so the site keeps working when it's down.
+All four jobs are small Lambda functions on a schedule. If a day is missed, the next run collects it. If a check fails, the last good results stay up and the [Pipeline page](https://weather.sharlay.com/pipeline/) says so. Visitors never call the Weather Service, so the site keeps working when it's down.
 
 ## Never lose a forecast
 
@@ -138,7 +149,7 @@ Comparing forecasts with reality is easy to get subtly wrong, so every rule is [
 flowchart LR
     raw[("Raw files")] --> a["Transform<br/>DuckDB"] --> fact[("Results")]
     raw --> b["Independent check<br/>plain Python"]
-    fact -- "200 random rows" --> cmp{"Same<br/>answer?"}
+    fact -- "400 random rows" --> cmp{"Same<br/>answer?"}
     b --> cmp
     cmp -- "Yes" --> ok["Publish"]
     cmp -- "No" --> fix["Find out why"]
@@ -149,7 +160,7 @@ flowchart LR
     class fix bad
 ```
 
-It earned its place on the first run: 199 of 200 rows matched. The odd one exposed a real mistake, where long-term normals near New Year included stray days from January 1991. The calculation was fixed, not the check.
+It has earned its place twice. On the first run, one row in 200 differed, because long-term normals near New Year included stray days from January 1991. Later, one row differed by 0.0005°: good airport readings were being thrown out when NOAA's record for the day before was missing. Both times the calculation was fixed, not the check.
 
 Some traps it has to avoid:
 
@@ -160,6 +171,7 @@ Some traps it has to avoid:
 | A baseline that peeks at the future | "Repeat the last day" uses only days that were over when the forecast was made |
 | Comparing different days | Sources are compared only on the same city, date and days ahead |
 | Filling gaps | Missing data stays missing |
+| Faulty sensors | An airport once reported 124° in April. Readings that jump away and back are dropped, and NOAA's record has the last word |
 
 ## Data model
 
@@ -211,7 +223,7 @@ Website traffic is on CloudFront's Free flat-rate plan, which has no overage cha
 
 | Decision | Why | What it costs |
 |---|---|---|
-| **Files instead of a database** | Nothing to run, patch or pay for while idle | Results are rebuilt, not updated in place |
+| **Files instead of a database** | Nothing to run, patch or pay for while idle | Small daily updates need their own rules, tested to equal a full rebuild |
 | **Keep raw data forever** | Any result can be rebuilt, and any rule can change later | Storage grows slowly |
 | **Charts drawn by hand in SVG** | The site's JavaScript stays small and nothing can break upstream | Each new chart type is work |
 | **Rain totals shown in the blocks they arrive in** | Splitting six hours into six bars would invent detail | Less smooth charts |
@@ -233,19 +245,21 @@ To rebuild the results from scratch, with Python 3.13 or newer:
 
 ```bash
 pip install -r requirements-dev.txt
-python scripts/backfill.py ghcn snow openmeteo      # several minutes: it's polite to the free APIs
-python -m pipeline.transform data/raw data/out
-python scripts/independent_check.py data/raw data/out
+python scripts/backfill.py openmeteo ghcn mos asos   # about an hour: it's polite to the free APIs
+python -m pipeline.transform rebuild data
+python scripts/independent_check.py data
 ```
 
 ```text
 config/locations.yml     the five cities
 pipeline/refresh.py      hourly job: archive and live forecast
+pipeline/collect.py      daily job: every other source, with catch-up
 pipeline/transform.py    raw files to results, with data checks
+pipeline/health.py       daily job: status page and emails
 scripts/                 backfill, independent check, publishing
 infra/                   cost breaker, hosting and jobs, as CloudFormation
 web/                     the site and its browser tests
-docs/                    sources and method
+docs/                    sources, method and operations
 ```
 
 Every push runs the Python tests, checks the infrastructure templates, and opens the site in a real browser at desktop and phone sizes, including outages, stale data and accessibility.
@@ -254,8 +268,8 @@ Every push runs the Python tests, checks the infrastructure templates, and opens
 
 | | |
 |---|---|
-| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, GFS accuracy since 2021, cost breaker |
-| 🔨 Next | Daily updates of the accuracy data, checking the official forecast, a second forecast source, a pipeline status page |
+| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, GFS and MOS accuracy since 2021, daily updates, pipeline status page, cost breaker |
+| 🔨 Next | Scoring the official forecast as its days are checked |
 | 🗓️ Planned | Humans against models, past official forecasts from NOAA's archive, a pivot explorer with SQL in the browser |
 
 Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_SPEC.md). More on [where the data comes from](docs/SOURCES.md).

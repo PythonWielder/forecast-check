@@ -18,18 +18,31 @@ function plot(data: Score[], label: string) {
   const cross = s("line", { class: "cross", y1: top, y2: H - bottom, visibility: "hidden" });
   svg.append(cross);
   const sources = Object.keys(SOURCE_NAMES).filter((k) => data.some((d) => d.source === k));
+  // Names sit beside the lines. Where two lines end close together, push the lower name down
+  const last = (source: string) => data.filter((d) => d.source === source).at(-1)!.mae;
+  const names = new Map<string, number>();
+  let free = -Infinity;
+  for (const source of [...sources].sort((a, b) => last(b) - last(a))) {
+    free = Math.max(y(last(source)) + 5, free + 18);
+    names.set(source, free);
+  }
   for (const source of sources) {
-    const line = data.filter((d) => d.source === source), end = line.at(-1)!;
+    const line = data.filter((d) => d.source === source);
     svg.append(s("polyline", { class: `series ${source}`, points: line.map((d) => `${x(d.lead)},${y(d.mae)}`).join(" ") }));
     for (const d of line) svg.append(s("circle", { class: `dot ${source}`, cx: x(d.lead), cy: y(d.mae), r: 5 }));
-    svg.append(narrow
-      ? s("text", { class: "name", x: x(7), y: y(end.mae) - 12, "text-anchor": "end" }, SOURCE_NAMES[source]!)
-      : s("text", { class: "name", x: x(7) + 14, y: y(end.mae) + 5 }, SOURCE_NAMES[source]!));
+    if (!narrow) svg.append(s("text", { class: "name", x: x(7) + 14, y: names.get(source)! }, SOURCE_NAMES[source]!));
   }
   const tip = h("div", { class: "tip" });
   tip.hidden = true;
   const box = h("div", { class: "plot" });
-  box.append(svg, tip);
+  if (narrow) box.append(h("div", { class: "legend" }, ...sources.map((k) => {
+    const key = s("svg", { viewBox: "0 0 16 4", "aria-hidden": "true" });
+    key.append(s("line", { class: `key ${k}`, x1: 0, x2: 16, y1: 2, y2: 2 }));
+    return h("span", {}, key, SOURCE_NAMES[k]!);
+  })));
+  const frame = h("div", { class: "frame" });
+  frame.append(svg, tip);
+  box.append(frame);
   let at = 0;
   const point = (lead: number) => {
     at = Math.min(7, Math.max(1, lead));
@@ -78,11 +91,11 @@ export async function accuracyPage() {
     if (!first || !last) { byId("takeaway").textContent = "Still collecting enough forecasts to compare"; byId("by-lead").replaceChildren(); return; }
     byId("takeaway").textContent = `${place}, the GFS model typically misses the ${what} by ${first.mae.toFixed(1)}° one day ahead and ${last.mae.toFixed(1)}° a week ahead`;
     const dates = used.map((c) => c.first_date).sort(), ends = used.map((c) => c.last_date).sort(), count = gfs.reduce((t, d) => t + d.n, 0);
-    const title = `Average miss on the daily ${what}, by days ahead (°F)`;
+    const title = `Average miss on the ${what === "high" ? "daytime high" : "overnight low"}, by days ahead (°F)`;
     byId("by-lead").replaceChildren(
       h("figcaption", {}, h("strong", {}, title), h("span", { class: "small" }, "Lower is better. The gray lines are simple guesses that any useful forecast should beat.")),
       plot(data, title), table(data),
-      h("p", { class: "small" }, `${count.toLocaleString("en-US")} GFS forecasts from ${day(dates[0]!)} to ${day(ends.at(-1)!)}, each compared with both simple guesses for the same city, date and days ahead. Sources: Open-Meteo archive of NOAA’s GFS model, and NOAA daily climate records. The GFS model is raw computer output, not the National Weather Service forecast. Its highs and lows come from hourly values, which can slightly miss the true peak.`));
+      h("p", { class: "small" }, `${count.toLocaleString("en-US")} GFS forecasts from ${day(dates[0]!)} to ${day(ends.at(-1)!)}, each compared with every other line for the same city, date and days ahead. Highs cover 7 AM to 7 PM and lows 7 PM to 8 AM, standard time. The GFS model is raw computer output. MOS corrects that model with each airport’s own history. GFS has a head start here: its values were forecast exactly 24 hours before for each day ahead, while MOS was issued up to 19 hours earlier than that. Neither is the National Weather Service forecast, which joins once enough of them have been checked. Sources: Open-Meteo archive of NOAA’s GFS model, and MOS and airport reports from the Iowa Environmental Mesonet.`));
   };
   const city = choice("city", "City", [["all", "All five cities"], ...CITIES], render);
   const variable = choice("variable", "Temperature", VARIABLES, render);

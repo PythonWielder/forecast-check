@@ -7,22 +7,26 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 - Milestone 1: hourly forecast archive (`pipeline/refresh.py`), GFS and NOAA backfill (`scripts/backfill.py`), fact table (`pipeline/transform.py`), independent check, Now and Accuracy pages
 - Owner requests (2026-12-20): hourly charts for today and tomorrow, Look back page comparing the same week across years (`web/src/history.ts`), full README. The spec's Look back page, past forecasts for a chosen day, is still to come and should join this one
 - dan.sharlay.com and www.bodya.com moved to the CloudFront Free plan (templates in their own repos). `PriceClass` must be unset for a distribution to qualify
+- Milestone 2: daily collector (`pipeline/collect.py`), transform (`pipeline/transform.py`, `job.py`) and health job (`health.py`) in Lambda, MOS, airport readings, official forecasts ready to score, email rules, Pipeline page, `docs/OPERATIONS.md`, `docs/COST.md`. Gate results are below
 
 ## Next
-1. Activate the `project` cost allocation tag once AWS lists it (up to 24 hours after 2026-12-20). Until then the project budget sees nothing.
-2. Milestone 2: daily collector and transform in Lambda (`forecast-check-collect`, `forecast-check-transform`), official forecasts in the fact table, MOS, hourly observations, email rules, Pipeline page. Until this exists, accuracy data only updates when run by hand.
-3. Trigger pause-all, shutdown and the remaining alarms for real once those functions exist. Pausing one job was tested for real.
+1. Milestones 3 to 6.
+2. Activate the `project` cost allocation tag once AWS lists it (up to 24 hours after 2026-12-20). Until then the project budget sees nothing.
+3. Trigger pause-all, shutdown and the remaining alarms for real. Pausing one job was tested for real.
 4. GitHub OIDC deploy role, so pushing publishes the site. It must reuse the OIDC provider owned by the `sharlay-sites` stack.
-5. Milestones 3 to 6. The link on dan.sharlay.com is done.
+5. Compare the first real bill with `docs/COST.md`.
+
+## Milestone 2 gate (2026-12-20)
+In progress: three scheduled runs at the final settings.
 
 ## Commands
 AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --profile secure`, then set `AWS_PROFILE=secure`.
 
-    python scripts/backfill.py ghcn snow openmeteo
-    python -m pipeline.transform data/raw data/out
-    python scripts/independent_check.py data/raw data/out
+    python scripts/backfill.py openmeteo ghcn mos asos
+    python -m pipeline.transform rebuild data
+    python scripts/independent_check.py data 1        the number picks the random rows
     python scripts/publish.py raw marts site
-    python scripts/readme_charts.py data/out
+    python scripts/readme_charts.py data
     cd web && npm run build && node shots.mjs      README screenshots
     python scripts/deploy_jobs.py
     python scripts/resume.py        after the cost breaker trips
@@ -35,6 +39,5 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 
 ## Known problems
 - README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.
-- The transform takes about a minute on the build PC, mostly the long-term normal join. Speed it up before moving it to Lambda.
-- Old `marts/v1/<version>/` folders pile up. Add cleanup with the daily job.
+- The airport data has 22 values dropped because they disagree with NOAA's record. They are real gaps, not errors to fix.
 - A missing page without a file extension redirects before showing the 404 page, like the other Sharlay sites.

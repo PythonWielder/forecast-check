@@ -1,9 +1,10 @@
 """Publish to S3. Safe to repeat.
 
     python scripts/publish.py raw     backfilled raw files (never overwrites a different file name)
-    python scripts/publish.py marts   results: versioned files first, manifest last
+    python scripts/publish.py marts   a full rebuild: curated files, results, then the manifest
     python scripts/publish.py site    web/dist, then refresh CloudFront's copy
 """
+import json
 import os
 import subprocess
 import sys
@@ -38,8 +39,11 @@ for what in sys.argv[1:]:
     if what == "raw":
         s3("sync", "data/raw", f"s3://{out['RawBucketName']}/raw", "--size-only")
     elif what == "marts":
-        s3("sync", "data/out/marts", f"{data}/marts", "--exclude", "*manifest.json", "--cache-control", "public, max-age=31536000, immutable")
-        s3("cp", "data/out/marts/v1/manifest.json", f"{data}/marts/v1/manifest.json", "--cache-control", "public, max-age=60, s-maxage=300")
+        version = json.loads(Path("data/marts/v1/manifest.json").read_text())["version"]
+        s3("sync", "data/curated", f"{data}/curated", "--delete", "--cache-control", "private, no-store")
+        s3("sync", f"data/marts/v1/{version}", f"{data}/marts/v1/{version}", "--cache-control", "public, max-age=31536000, immutable")
+        s3("cp", "data/marts/v1/manifest.json", f"{data}/marts/v1/manifest.json", "--cache-control", "public, max-age=60, s-maxage=300")
+        s3("cp", "data/state/transform.json", f"{data}/state/transform.json")
     elif what == "site":
         s3("sync", "web/dist/assets", f"{data}/site/assets", "--cache-control", "public, max-age=31536000, immutable")
         s3("sync", "web/dist", f"{data}/site", "--delete", "--exclude", "assets/*", "--cache-control", "public, max-age=0, s-maxage=86400, must-revalidate")

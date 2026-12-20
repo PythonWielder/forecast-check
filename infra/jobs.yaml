@@ -4,7 +4,12 @@ Description: Scheduled jobs for forecast-check. Deploy in us-east-1 with scripts
 Parameters:
   RawBucket: { Type: String }
   DataBucket: { Type: String }
+  AlertsTopic: { Type: String }
   UserAgent: { Type: String, Default: "forecast-check (https://weather.sharlay.com)" }
+  # UTC. The standard forecast is the one in force at 12:00, and the last overnight window ends at 14:00
+  CollectSchedule: { Type: String, Default: "cron(20 15 * * ? *)" }
+  TransformSchedule: { Type: String, Default: "cron(40 15 * * ? *)" }
+  HealthSchedule: { Type: String, Default: "cron(0 17 * * ? *)" }
 
 Resources:
   RefreshLogs:
@@ -64,7 +69,7 @@ Resources:
         - PolicyName: start-jobs
           PolicyDocument:
             Version: "2012-10-17"
-            Statement: [{ Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt Refresh.Arn }]
+            Statement: [{ Effect: Allow, Action: lambda:InvokeFunction, Resource: [!GetAtt Refresh.Arn, !GetAtt Collect.Arn, !GetAtt Transform.Arn, !GetAtt Health.Arn] }]
 
   RefreshSchedule:
     Type: AWS::Scheduler::Schedule
@@ -73,3 +78,151 @@ Resources:
       ScheduleExpression: cron(7 * * * ? *)
       FlexibleTimeWindow: { Mode: "OFF" }
       Target: { Arn: !GetAtt Refresh.Arn, RoleArn: !GetAtt SchedulerRole.Arn, RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 1800 } }
+
+  CollectLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/forecast-check-collect, RetentionInDays: 30 }
+
+  CollectRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: collect
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt CollectLogs.Arn }
+              - { Effect: Allow, Action: s3:PutObject, Resource: [!Sub "arn:aws:s3:::${RawBucket}/raw/source=openmeteo_gfs/*", !Sub "arn:aws:s3:::${RawBucket}/raw/source=ghcn_daily/*", !Sub "arn:aws:s3:::${RawBucket}/raw/source=iem_mos/*", !Sub "arn:aws:s3:::${RawBucket}/raw/source=iem_asos/*"] }
+              - { Effect: Allow, Action: [s3:GetObject, s3:PutObject], Resource: !Sub "arn:aws:s3:::${DataBucket}/state/collect.json" }
+              - { Effect: Allow, Action: s3:ListBucket, Resource: !Sub "arn:aws:s3:::${DataBucket}" } # so a missing file reads as missing, not denied
+              - { Effect: Deny, Action: [s3:DeleteObject, s3:DeleteObjectVersion], Resource: "*" }
+
+  Collect:
+    Type: AWS::Lambda::Function
+    DependsOn: CollectLogs
+    Properties:
+      FunctionName: forecast-check-collect
+      Description: Daily. Saves new model forecasts, NOAA records and airport reports, untouched.
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: collect.handler
+      Code: ../build/collect
+      Timeout: 840
+      MemorySize: 256
+      Role: !GetAtt CollectRole.Arn
+      Environment:
+        Variables: { RAW_BUCKET: !Ref RawBucket, DATA_BUCKET: !Ref DataBucket, USER_AGENT: !Ref UserAgent }
+
+  CollectRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: { FunctionName: !Ref Collect, Qualifier: $LATEST, MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 }
+
+  CollectScheduled:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: forecast-check-collect
+      ScheduleExpression: !Ref CollectSchedule
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target: { Arn: !GetAtt Collect.Arn, RoleArn: !GetAtt SchedulerRole.Arn, RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 } }
+
+  TransformLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/forecast-check-transform, RetentionInDays: 30 }
+
+  TransformRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: transform
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt TransformLogs.Arn }
+              - { Effect: Allow, Action: s3:ListBucket, Resource: [!Sub "arn:aws:s3:::${RawBucket}", !Sub "arn:aws:s3:::${DataBucket}"] }
+              - { Effect: Allow, Action: s3:GetObject, Resource: [!Sub "arn:aws:s3:::${RawBucket}/raw/*", !Sub "arn:aws:s3:::${DataBucket}/curated/*", !Sub "arn:aws:s3:::${DataBucket}/marts/*", !Sub "arn:aws:s3:::${DataBucket}/state/transform.json"] }
+              - { Effect: Allow, Action: s3:PutObject, Resource: [!Sub "arn:aws:s3:::${DataBucket}/curated/*", !Sub "arn:aws:s3:::${DataBucket}/marts/*", !Sub "arn:aws:s3:::${DataBucket}/state/transform.json"] }
+              - { Effect: Allow, Action: s3:DeleteObject, Resource: !Sub "arn:aws:s3:::${DataBucket}/marts/v1/2*" } # old versions only
+              - { Effect: Deny, Action: [s3:DeleteObject, s3:DeleteObjectVersion], Resource: !Sub "arn:aws:s3:::${RawBucket}/*" }
+
+  Transform:
+    Type: AWS::Lambda::Function
+    DependsOn: TransformLogs
+    Properties:
+      FunctionName: forecast-check-transform
+      Description: Daily. Rebuilds the results from new raw files, checks them, then publishes.
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: job.handler
+      Code: ../build/transform
+      Timeout: 600
+      MemorySize: 1792
+      Role: !GetAtt TransformRole.Arn
+      Environment:
+        Variables: { RAW_BUCKET: !Ref RawBucket, DATA_BUCKET: !Ref DataBucket, HOME: /tmp, DUCKDB_MEMORY: 700MB }
+
+  TransformRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: { FunctionName: !Ref Transform, Qualifier: $LATEST, MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 }
+
+  TransformScheduled:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: forecast-check-transform
+      ScheduleExpression: !Ref TransformSchedule
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target: { Arn: !GetAtt Transform.Arn, RoleArn: !GetAtt SchedulerRole.Arn, RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 } }
+
+  HealthLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/forecast-check-health, RetentionInDays: 30 }
+
+  HealthRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: health
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt HealthLogs.Arn }
+              - { Effect: Allow, Action: s3:GetObject, Resource: [!Sub "arn:aws:s3:::${DataBucket}/state/*", !Sub "arn:aws:s3:::${DataBucket}/marts/v1/manifest.json", !Sub "arn:aws:s3:::${DataBucket}/live/current.json"] }
+              - { Effect: Allow, Action: s3:PutObject, Resource: [!Sub "arn:aws:s3:::${DataBucket}/state/health.json", !Sub "arn:aws:s3:::${DataBucket}/live/pipeline.json"] }
+              - { Effect: Allow, Action: s3:ListBucket, Resource: !Sub "arn:aws:s3:::${DataBucket}" }
+              - { Effect: Allow, Action: sns:Publish, Resource: !Ref AlertsTopic }
+
+  Health:
+    Type: AWS::Lambda::Function
+    DependsOn: HealthLogs
+    Properties:
+      FunctionName: forecast-check-health
+      Description: Daily. Writes the Pipeline page data and emails only when something stays broken.
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: health.handler
+      Code: ../build/health
+      Timeout: 60
+      MemorySize: 128
+      Role: !GetAtt HealthRole.Arn
+      Environment:
+        Variables: { DATA_BUCKET: !Ref DataBucket, ALERTS: !Ref AlertsTopic }
+
+  HealthRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: { FunctionName: !Ref Health, Qualifier: $LATEST, MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 }
+
+  HealthScheduled:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: forecast-check-health
+      ScheduleExpression: !Ref HealthSchedule
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target: { Arn: !GetAtt Health.Arn, RoleArn: !GetAtt SchedulerRole.Arn, RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 3600 } }
