@@ -1,4 +1,4 @@
-boto3==1.45.5
+boto3[crt]==1.45.5
 cfn-lint==1.64.0
 duckdb==2.0.1
 pytest==9.2.0

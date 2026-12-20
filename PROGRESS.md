@@ -16,6 +16,8 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 5. Milestones 3 to 6. The link on dan.sharlay.com is done.
 
 ## Commands
+AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --profile secure`, then set `AWS_PROFILE=secure`.
+
     python scripts/backfill.py ghcn snow openmeteo
     python -m pipeline.transform data/raw data/out
     python scripts/independent_check.py data/raw data/out

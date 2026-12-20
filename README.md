@@ -20,7 +20,7 @@ Weather sites show you a forecast and forget it. This one keeps every official f
 
 | At a glance | |
 |---|---|
-| **Data** | 616,070 checked forecasts across five cities, from March 2021. Daily weather records from 1991 |
+| **Data** | 180,166 GFS model forecasts checked across five cities, from March 2021, each measured against simple guesses. Daily weather records from 1991 |
 | **Pipeline** | Python and DuckDB on AWS Lambda and S3. No servers, no databases |
 | **Website** | TypeScript with hand-drawn SVG charts. No framework, no tracking |
 | **Trust** | A second program, sharing no code with the first, recalculates random results from the raw files |
