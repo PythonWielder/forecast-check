@@ -13,7 +13,7 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 2. Milestone 2: daily collector and transform in Lambda (`forecast-check-collect`, `forecast-check-transform`), official forecasts in the fact table, MOS, hourly observations, email rules, Pipeline page. Until this exists, accuracy data only updates when run by hand.
 3. Trigger pause-all, shutdown and the remaining alarms for real once those functions exist. Pausing one job was tested for real.
 4. GitHub OIDC deploy role, so pushing publishes the site. It must reuse the OIDC provider owned by the `sharlay-sites` stack.
-5. Milestones 3 to 6, then the link on dan.sharlay.com.
+5. Milestones 3 to 6. The link on dan.sharlay.com is done.
 
 ## Commands
     python scripts/backfill.py ghcn snow openmeteo
