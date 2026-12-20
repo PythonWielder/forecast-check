@@ -17,7 +17,9 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 5. Compare the first real bill with `docs/COST.md`.
 
 ## Milestone 2 gate (2026-12-20)
-In progress: three scheduled runs at the final settings.
+Passed. On a temporary 20-minute schedule, the collector and the transform each succeeded on every scheduled run, at least five in a row, with every source and city. The daily schedules are back.
+Simulated failures recover in `tests/test_transform.py` and `tests/test_collect_health.py`: source down, changed format, missed days and duplicate runs, over 30 bad days.
+The test also showed memory growing with the number of saved forecasts. Files are now read one at a time, and the last run peaked at 1,214 of 1,792 MB.
 
 ## Commands
 AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --profile secure`, then set `AWS_PROFILE=secure`.

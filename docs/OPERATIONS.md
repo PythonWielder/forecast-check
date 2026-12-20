@@ -22,7 +22,9 @@ stateDiagram-v2
     Published --> [*]
 ```
 
-Held means the last good results stay up. Lambda retries a failed job twice, and the next day's run catches up on whatever was missed, 60 days at a time.
+Held means the last good results stay up. Lambda retries a crashed job twice, and the next day's run catches up on whatever was missed, 60 days at a time. The transform refuses to run within five minutes of its last recorded run, good or bad, so wait that long before running it again by hand.
+
+What it costs, and the worst case: [COST.md](COST.md).
 
 ## Emails
 

@@ -25,7 +25,7 @@ Weather sites show you a forecast and forget it. This one keeps every official f
 | **Website** | TypeScript with hand-drawn SVG charts. No framework, no tracking |
 | **Trust** | A second program, sharing no code with the first, recalculates random results from the raw files |
 | **Upkeep** | Collects, checks and publishes itself every day. Catches up after missed days and emails when something needs a person |
-| **Cost** | Built to stay under $2 a month, with a breaker that shuts it down if it doesn't |
+| **Cost** | [About $0.11 a month](docs/COST.md), with a breaker that shuts it down if that goes wrong |
 
 **Contents:** [What the data shows](#what-the-data-shows) · [Architecture](#architecture) · [The archive](#never-lose-a-forecast) · [Can you trust it?](#can-you-trust-the-numbers) · [Data model](#data-model) · [Cost breaker](#a-project-that-cant-run-up-a-bill) · [Decisions](#decisions-and-trade-offs) · [Run it](#run-it-yourself) · [Status](#status)
 

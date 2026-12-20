@@ -10,6 +10,7 @@ import os
 import shutil
 import sys
 from datetime import date, datetime, timedelta, timezone
+from itertools import groupby
 from pathlib import Path
 
 import duckdb
@@ -102,6 +103,7 @@ class Reader:
         grids, texts, out = {}, {}, []
         for product, group in (("grid", grids), ("forecast", texts)):
             for raw in self.files("nws_official", product):
+                del raw.body
                 group.setdefault(raw.city, []).append(raw)
         for city in sorted(grids.keys() | texts.keys()):
             files = grids.get(city, []) + texts.get(city, [])
@@ -118,15 +120,14 @@ class Reader:
         return out
 
     def details(self):
-        """Gridpoint files by the date they were saved."""
-        days = {}
+        """(day saved, rows) for one gridpoint file at a time, in order of day."""
         for raw in self.files("nws_official", "grid"):
-            day = raw.key.split("ingest_date=")[1][:10]
             try:
-                days.setdefault(day, []).extend(parse.detail(raw))
+                rows = list(parse.detail(raw))
             except Exception as e:
                 self.set_aside(raw.key, e)
-        return days
+                continue
+            yield raw.key.split("ingest_date=")[1][:10], rows
 
 
 def curate(db, root, reader):
@@ -135,11 +136,11 @@ def curate(db, root, reader):
     curated = Path(root) / "curated"
     for table, columns, grain, parts, rows in (
         ("forecast", FORECAST, "source_key, city_key, period, variable_key, target_date, lead_days, ingest_method",
-         ("source_key", "year(target_date)"), reader.forecasts()),
-        ("observation", OBSERVATION, "city_key, obs_date, period, variable_key", ("'observed'", "year(obs_date)"), reader.observations()),
+         ("source_key", "year(target_date)"), reader.forecasts),
+        ("observation", OBSERVATION, "city_key, obs_date, period, variable_key", ("'observed'", "year(obs_date)"), reader.observations),
     ):
         db.execute(f"CREATE OR REPLACE TABLE fresh ({columns})")
-        load(db, "fresh", rows)
+        load(db, "fresh", rows())
         touched = db.execute(f"SELECT DISTINCT {parts[0]}, {parts[1]} FROM fresh ORDER BY ALL").fetchall()
         saved = list((curated / table).rglob("*.parquet")) if (curated / table).exists() else []
         if saved:
@@ -153,13 +154,16 @@ def curate(db, root, reader):
             where = f"{parts[0]} = '{name}' AND {parts[1]} = {year}"
             db.execute(f"COPY (SELECT * FROM {table} WHERE {where} ORDER BY {grain}) TO '{(folder / 'data.parquet').as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD)")
             changed.append(folder / "data.parquet")
-    for day, rows in reader.details().items():
+    db.execute("DROP TABLE fresh")
+    for day, files in groupby(reader.details(), key=lambda d: d[0]):
         folder = curated / f"forecast_detail/source=nws_official/year={day[:4]}"
         folder.mkdir(parents=True, exist_ok=True)
         db.execute(f"CREATE OR REPLACE TABLE detail ({DETAIL})")
-        load(db, "detail", rows)
+        for _, rows in files:
+            load(db, "detail", rows)
         db.execute(f"COPY (SELECT * FROM detail ORDER BY city_key, variable, fetched_at_utc, valid_from_utc) TO '{(folder / day).as_posix()}.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)")
         changed.append(folder / f"{day}.parquet")
+    db.execute("DROP TABLE IF EXISTS detail")
     return changed
 
 

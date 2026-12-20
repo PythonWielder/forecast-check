@@ -22,11 +22,21 @@ STANDARD_HOUR = 12  # UTC. The standard daily issue is whatever was in force at 
 
 class Raw:
     def __init__(self, path, folder):
-        record = json.loads(gzip.decompress(path.read_bytes()))
+        self.path = path
+        record = self.record()
         self.meta, self.body = record["meta"], record["body"]
         self.city, self.fetched = self.meta["city_key"], self.meta["fetched_at"]
         self.key = "raw/" + path.relative_to(folder).as_posix()
         self.backfill = "/ingest_date=backfill/" in self.key
+
+    def record(self):
+        return json.loads(gzip.decompress(self.path.read_bytes()))
+
+    def __getattr__(self, name):
+        """After del raw.body, read it again when asked: hundreds of forecasts do not fit in the job's memory at once."""
+        if name == "body":
+            return self.record()["body"]
+        raise AttributeError(name)
 
 
 def raw_paths(folder, source, product="*", since=None):
