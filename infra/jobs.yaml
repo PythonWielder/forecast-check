@@ -1,0 +1,75 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Scheduled jobs for forecast-check. Deploy in us-east-1 with scripts/deploy_jobs.py.
+
+Parameters:
+  RawBucket: { Type: String }
+  DataBucket: { Type: String }
+  UserAgent: { Type: String, Default: "forecast-check (https://weather.sharlay.com)" }
+
+Resources:
+  RefreshLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/forecast-check-refresh, RetentionInDays: 30 }
+
+  RefreshRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: refresh
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - { Effect: Allow, Action: [logs:CreateLogStream, logs:PutLogEvents], Resource: !GetAtt RefreshLogs.Arn }
+              - { Effect: Allow, Action: s3:PutObject, Resource: !Sub "arn:aws:s3:::${RawBucket}/raw/source=nws_official/*" }
+              - Effect: Allow
+                Action: [s3:GetObject, s3:PutObject]
+                Resource: [!Sub "arn:aws:s3:::${DataBucket}/live/current.json", !Sub "arn:aws:s3:::${DataBucket}/state/refresh.json"]
+              - { Effect: Allow, Action: s3:ListBucket, Resource: !Sub "arn:aws:s3:::${DataBucket}" } # so a missing file reads as missing, not denied
+              - { Effect: Deny, Action: [s3:DeleteObject, s3:DeleteObjectVersion], Resource: "*" }
+
+  Refresh:
+    Type: AWS::Lambda::Function
+    DependsOn: RefreshLogs
+    Properties:
+      FunctionName: forecast-check-refresh
+      Description: Hourly. Archives new official forecasts and refreshes live/current.json.
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: refresh.handler
+      Code: ../build/refresh
+      Timeout: 240
+      MemorySize: 256
+      Role: !GetAtt RefreshRole.Arn
+      Environment:
+        Variables: { RAW_BUCKET: !Ref RawBucket, DATA_BUCKET: !Ref DataBucket, NWS_USER_AGENT: !Ref UserAgent }
+
+  RefreshRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: { FunctionName: !Ref Refresh, Qualifier: $LATEST, MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 1800 }
+
+  SchedulerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: scheduler.amazonaws.com }
+            Action: sts:AssumeRole
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+      Policies:
+        - PolicyName: start-jobs
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement: [{ Effect: Allow, Action: lambda:InvokeFunction, Resource: !GetAtt Refresh.Arn }]
+
+  RefreshSchedule:
+    Type: AWS::Scheduler::Schedule
+    Properties:
+      Name: forecast-check-refresh
+      ScheduleExpression: cron(7 * * * ? *)
+      FlexibleTimeWindow: { Mode: "OFF" }
+      Target: { Arn: !GetAtt Refresh.Arn, RoleArn: !GetAtt SchedulerRole.Arn, RetryPolicy: { MaximumRetryAttempts: 2, MaximumEventAgeInSeconds: 1800 } }
