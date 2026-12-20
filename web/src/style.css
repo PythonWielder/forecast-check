@@ -1,0 +1,66 @@
+@font-face { font-family: "Archivo"; src: url("@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
+:root { --ink: #1a2747; --soft: #4a5570; --sheet: #f3f8fc; --line: #d3dfe9; --edge: #e2764a; --gfs: #257de0; --baseline: #66718a; }
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { min-width: 320px; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 0 1.25rem; background: linear-gradient(115deg, #9ccfee 50%, #73b5e5 50%) fixed; color: var(--ink); font: 400 1.0625rem/1.5 "Archivo", system-ui, sans-serif; }
+nav, main, footer { width: 100%; max-width: 60rem; }
+nav { display: flex; flex-wrap: wrap; gap: 0 1.5rem; padding: 1rem 0; font-weight: 500; }
+nav a { color: inherit; text-decoration: none; padding: .4rem 0; }
+nav .brand { margin-right: auto; font-weight: 700; font-stretch: 125%; }
+nav a:hover, nav a[aria-current]:not(.brand) { text-decoration: underline 3px var(--edge); text-underline-offset: .4em; }
+main { flex: 1; }
+footer { padding: 1.5rem 0; font-size: .9375rem; }
+footer p + p { margin-top: .5rem; }
+a { color: inherit; text-underline-offset: .2em; }
+:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
+[hidden] { display: none !important; }
+
+.sheet { padding: clamp(1.25rem, 4vw, 2.5rem); border-radius: 6px; border-top: 8px solid var(--edge); background: var(--sheet); box-shadow: 0 20px 35px rgb(26 24 32 / .25); }
+.sheet > * + * { margin-top: 1.25rem; }
+h1 { font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.12; font-stretch: 125%; letter-spacing: -.03em; text-wrap: balance; }
+.small { font-size: .9375rem; color: var(--soft); }
+.notice { padding: .75rem 1rem; border-left: 5px solid var(--edge); background: #fdebe3; font-weight: 500; }
+.headline { margin-top: 1.5rem; padding: 1.25rem clamp(1.25rem, 4vw, 2.5rem); border-radius: 6px; background: var(--ink); color: #fff; font-size: 1.1875rem; }
+
+.filters { display: flex; flex-wrap: wrap; gap: .75rem 2rem; }
+.filters fieldset { display: flex; flex-wrap: wrap; gap: .5rem; border: 0; }
+.filters label { position: relative; }
+.filters input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer; }
+.filters span { display: block; padding: .45rem .9rem; border: 2px solid var(--ink); border-radius: 4px; font-weight: 500; }
+.filters input:hover + span { background: #dcebf6; }
+.filters input:checked + span { background: var(--ink); color: #fff; }
+.filters input:focus-visible + span { outline: 3px solid var(--edge); outline-offset: 2px; }
+
+.days { list-style: none; border-top: 1px solid var(--line); }
+.days li { display: grid; grid-template-columns: 11.5rem 1fr 4rem 4rem 7rem; gap: .25rem 1rem; align-items: baseline; padding: .8rem 0; border-bottom: 1px solid var(--line); }
+.days h2 { font-size: 1.0625rem; }
+.days .temp { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.days small { display: block; font-size: .875rem; font-weight: 400; color: var(--soft); }
+.days .record { grid-column: 2 / -1; }
+
+figcaption { margin-bottom: .75rem; }
+figcaption strong { display: block; font-size: 1.1875rem; }
+.plot { position: relative; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot text { fill: var(--soft); font-size: 14px; }
+.plot text.name { fill: var(--ink); font-weight: 500; }
+.grid { stroke: var(--line); }
+.cross { stroke: var(--soft); }
+.series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.dot { stroke: var(--sheet); stroke-width: 2; }
+.series.openmeteo_gfs, .key.openmeteo_gfs { stroke: var(--gfs); } .dot.openmeteo_gfs { fill: var(--gfs); }
+.series.climatology, .key.climatology, .series.persistence, .key.persistence { stroke: var(--baseline); } .dot.climatology, .dot.persistence { fill: var(--baseline); }
+.tip { position: absolute; top: 0; pointer-events: none; padding: .6rem .8rem; border-radius: 4px; background: #fff; box-shadow: 0 4px 14px rgb(26 39 71 / .25); font-size: .9375rem; white-space: nowrap; }
+.tip svg { display: inline-block; width: 16px; height: 4px; margin-right: .4rem; vertical-align: middle; }
+.key { stroke-width: 4; }
+details { margin-top: 1rem; }
+summary { cursor: pointer; font-weight: 500; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; margin-top: .5rem; font-variant-numeric: tabular-nums; }
+th, td { padding: .35rem 1rem .35rem 0; text-align: right; border-bottom: 1px solid var(--line); }
+th:first-child { text-align: left; }
+
+@media (max-width: 40rem) {
+  nav { gap: 0 1rem; } nav .brand { font-size: 1rem; font-stretch: 105%; }
+  .days li { grid-template-columns: 1fr 1fr 1.6fr; }
+  .days .when, .days .short, .days .record { grid-column: 1 / -1; }
+}

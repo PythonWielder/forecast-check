@@ -1,0 +1,66 @@
+// Page shells. Content comes from the data files, so a page never needs a rebuild to stay current.
+const csp = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+
+const shell = ({ path, title, description, body, script, css }) => `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="${csp}">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${title}</title>
+  <meta name="description" content="${description}">
+  <link rel="canonical" href="https://weather.sharlay.com${path}">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="${css}">
+  <script type="module" src="${script}"></script>
+</head>
+<body>
+  <nav aria-label="Main">
+    <a class="brand" href="/">Indiana Forecast Check</a>
+    <a href="/"${path === "/" ? ' aria-current="page"' : ""}>Now</a>
+    <a href="/accuracy/"${path === "/accuracy/" ? ' aria-current="page"' : ""}>Accuracy</a>
+  </nav>
+  <main>${body}
+    <noscript><p>This page needs JavaScript to load the latest data. For forecasts, visit <a href="https://www.weather.gov">weather.gov</a>.</p></noscript>
+  </main>
+  <footer>
+    <p>Forecasts and observations: National Weather Service and NOAA. Past model forecasts: <a href="https://open-meteo.com/">Weather data by Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), summarized here. Not affiliated with or endorsed by NOAA or the National Weather Service.</p>
+    <p><a href="https://github.com/PythonWielder/forecast-check">Source code</a> by <a href="https://dan.sharlay.com">Dan Sharlay</a></p>
+  </footer>
+</body>
+</html>
+`;
+
+export const pages = (assets) => ({
+  "index.html": shell({
+    ...assets, path: "/", title: "Indiana Forecast Check",
+    description: "The current National Weather Service forecast for five Indiana cities, and how accurate forecasts there turn out to be.",
+    body: `
+    <div id="now" class="sheet">
+      <h1>7-day forecast</h1>
+      <div class="filters" id="filters"></div>
+      <p class="notice" id="stale" role="status" hidden></p>
+      <p id="latest"></p>
+      <ol class="days" id="days"></ol>
+      <p class="small" id="times"></p>
+      <p><a href="https://www.weather.gov">Check weather.gov for warnings and safety information</a></p>
+    </div>
+    <aside class="headline" id="headline" hidden></aside>`,
+  }),
+  "accuracy/index.html": shell({
+    ...assets, path: "/accuracy/", title: "Accuracy – Indiana Forecast Check",
+    description: "How far off temperature forecasts are in Indiana, from one to seven days ahead.",
+    body: `
+    <div id="accuracy" class="sheet">
+      <h1 id="takeaway">How accurate are the forecasts?</h1>
+      <div class="filters" id="filters"></div>
+      <p class="notice" id="stale" role="status" hidden></p>
+      <figure id="by-lead"></figure>
+    </div>`,
+  }),
+  "404.html": shell({
+    ...assets, path: "/404.html", title: "Page not found – Indiana Forecast Check", description: "Page not found.",
+    body: `
+    <div class="sheet"><h1>Page not found</h1><p><a href="/">See the current forecast</a></p></div>`,
+  }),
+});

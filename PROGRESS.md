@@ -1,33 +1,33 @@
 # Progress
 
-To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue.
+To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The owner approved the spec's limits on 2026-12-20.
 
-## Status: Milestone 0 in progress
+## Done
+- Milestone 0: certificate, DNS, cost protections (`infra/guard.yaml`), hosting on the CloudFront Free plan (`infra/site.yaml`), alert email confirmed, CI
+- Milestone 1: hourly forecast archive (`pipeline/refresh.py`), GFS and NOAA backfill (`scripts/backfill.py`), fact table (`pipeline/transform.py`), independent check, Now and Accuracy pages
 
-Done
-- Preflight, and owner approval of the spec's limits (2026-12-20)
-- Public repo; certificate for weather.sharlay.com issued (us-east-1)
-- Station metadata looked up from official sources (`config/locations.yml`)
+## Next
+1. Activate the `project` cost allocation tag once AWS lists it (up to 24 hours after 2026-12-20). Until then the project budget sees nothing.
+2. Milestone 2: daily collector and transform in Lambda (`forecast-check-collect`, `forecast-check-transform`), official forecasts in the fact table, MOS, hourly observations, email rules, Pipeline page. Until this exists, accuracy data only updates when run by hand.
+3. Trigger pause-all, shutdown and the remaining alarms for real once those functions exist. Pausing one job was tested for real.
+4. GitHub OIDC deploy role, so pushing publishes the site. It must reuse the OIDC provider owned by the `sharlay-sites` stack.
+5. Milestones 3 to 6, then the link on dan.sharlay.com.
 
-- Cost protections deployed (`infra/guard.yaml`): breaker, usage alarms, budgets. Usage alarm to paused job to `scripts/resume.py` tested for real 2026-12-20; pause-all and shutdown are unit tested only
-- Site stack deployed (`infra/site.yaml`) on the CloudFront Free plan (`scripts/attach_free_plan.py`), with a placeholder page
-- Owner sent the `weather` CNAME target to add at GoDaddy
-- Alert email subscription confirmed
-- Permanent forecast archive running hourly since 2026-12-20 (`pipeline/refresh.py`, `infra/jobs.yaml`, `scripts/deploy_jobs.py`)
-
-Next
-1. Confirm weather.sharlay.com resolves.
-2. Activate the `project` cost allocation tag once AWS lists it (up to 24 hours). Until then the project budget sees nothing.
-3. Trigger pause-all, shutdown and the remaining alarms for real once the job functions exist.
-4. Save real samples from each source, write `docs/SOURCES.md`, start CI.
-5. Milestone 1: backfill Open-Meteo and NOAA daily records, baselines, fact table, Now page.
+## Commands
+    python scripts/backfill.py ghcn openmeteo
+    python -m pipeline.transform data/raw data/out
+    python scripts/independent_check.py data/raw data/out
+    python scripts/publish.py raw marts site
+    python scripts/deploy_jobs.py
+    python scripts/resume.py        after the cost breaker trips
 
 ## Decisions
-- NOAA daily records lagged 14 days at preflight. Show airport readings marked provisional until official values arrive; reprocess 45 days, not 14.
-- The Free plan rejects custom response headers, so the Content Security Policy goes in a meta tag.
-- Account Lambda concurrency is 10, probably too low to reserve per function. The account cap is the limit.
+- NOAA records lag about 14 days: show airport readings marked provisional until official values arrive, and reprocess 45 days, not 14.
+- The Free plan rejects custom response headers, so the Content Security Policy is a meta tag.
+- Lambda concurrency is 10 for the whole account, probably too low to reserve per function. That cap is the limit.
 - `make` is not on the build PC; every make target needs a Python equivalent.
 
-## Known quirks
-- Open-Meteo Previous Runs (GFS), sampled days only: temperature present 2021 on; rain amount missing 2023-07, present 2024-07; rain probability missing 2024-07, present 2025-07. Find exact start dates during backfill.
-- IEM MOS returned HTTP 429 for back-to-back requests. Space them out.
+## Known problems
+- The transform takes about a minute on the build PC, mostly the long-term normal join. Speed it up before moving it to Lambda.
+- Old `marts/v1/<version>/` folders pile up. Add cleanup with the daily job.
+- A missing page without a file extension redirects before showing the 404 page, like the other Sharlay sites.
