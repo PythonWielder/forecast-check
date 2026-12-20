@@ -10,6 +10,16 @@ const shell = ({ path, title, description, body, script, css }) => `<!DOCTYPE ht
   <title>${title}</title>
   <meta name="description" content="${description}">
   <link rel="canonical" href="https://weather.sharlay.com${path}">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Indiana Forecast Check">
+  <meta property="og:title" content="${title}">
+  <meta property="og:description" content="${description}">
+  <meta property="og:url" content="https://weather.sharlay.com${path}">
+  <meta property="og:image" content="https://weather.sharlay.com/card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Average forecast miss, growing from one to seven days ahead">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="${css}">
   <script type="module" src="${script}"></script>
