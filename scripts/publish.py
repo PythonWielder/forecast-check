@@ -7,6 +7,8 @@
 import os
 import subprocess
 import sys
+import time
+import urllib.request
 from pathlib import Path
 
 import boto3
@@ -22,6 +24,16 @@ def s3(*args):
     subprocess.run(["aws", "s3", *args, "--only-show-errors"], check=True)
 
 
+def confirm_live():
+    """A publish only counts once visitors get the new page."""
+    built = Path("web/dist/index.html").read_bytes()
+    for _ in range(30):
+        if urllib.request.urlopen(f"https://{out['Address']}/", timeout=20).read() == built:
+            return
+        time.sleep(10)
+    raise SystemExit("The live page still differs from the build after 5 minutes")
+
+
 for what in sys.argv[1:]:
     if what == "raw":
         s3("sync", "data/raw", f"s3://{out['RawBucketName']}/raw", "--size-only")
@@ -33,7 +45,8 @@ for what in sys.argv[1:]:
         s3("sync", "web/dist", f"{data}/site", "--delete", "--exclude", "assets/*", "--cache-control", "public, max-age=0, s-maxage=86400, must-revalidate")
         session.client("cloudfront").create_invalidation(
             DistributionId=out["DistributionId"],
-            InvalidationBatch={"Paths": {"Quantity": 1, "Items": ["/*"]}, "CallerReference": str(os.times().elapsed)})
+            InvalidationBatch={"Paths": {"Quantity": 1, "Items": ["/*"]}, "CallerReference": str(time.time_ns())})
+        confirm_live()
     else:
         raise SystemExit(__doc__)
     print("published", what)
