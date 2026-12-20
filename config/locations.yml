@@ -1,0 +1,8 @@
+# Coordinates, elevation: api.weather.gov/stations/<id>. Climate IDs: NCEI ghcnd-stations.txt.
+# Adding a city here needs no code changes.
+cities:
+  - {city_key: fort-wayne, city_name: Fort Wayne, station_id: KFWA, ghcn_id: USW00014827, lat: 40.97251, lon: -85.20637, elevation_m: 242.9, time_zone: America/Indiana/Indianapolis, standard_offset_hours: -5, region: Northeast, headline: true}
+  - {city_key: south-bend, city_name: South Bend, station_id: KSBN, ghcn_id: USW00014848, lat: 41.70889, lon: -86.31861, elevation_m: 244.1, time_zone: America/Indiana/Indianapolis, standard_offset_hours: -5, region: North}
+  - {city_key: indianapolis, city_name: Indianapolis, station_id: KIND, ghcn_id: USW00093819, lat: 39.72518, lon: -86.2816, elevation_m: 240.8, time_zone: America/Indiana/Indianapolis, standard_offset_hours: -5, region: Central}
+  - {city_key: lafayette, city_name: Lafayette, station_id: KLAF, ghcn_id: USW00014835, lat: 40.4125, lon: -86.9475, elevation_m: 184.1, time_zone: America/Indiana/Indianapolis, standard_offset_hours: -5, region: West}
+  - {city_key: evansville, city_name: Evansville, station_id: KEVV, ghcn_id: USW00093817, lat: 38.04306, lon: -87.52028, elevation_m: 127.1, time_zone: America/Chicago, standard_offset_hours: -6, region: Southwest}

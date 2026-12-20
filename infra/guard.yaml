@@ -1,0 +1,295 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Cost protection for forecast-check. Deployed before anything else, in us-east-1.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    NoEcho: true
+  DistributionId:
+    Type: String
+    Default: ""
+    Description: The forecast-check distribution. Empty until the site stack exists.
+  AccountShutdownUsd:
+    Type: Number
+    Description: Whole-account monthly spend that shuts this project down (measured baseline plus 20).
+
+Conditions:
+  HasSite: !Not [!Equals [!Ref DistributionId, ""]]
+
+Resources:
+  Alerts:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: forecast-check-alerts
+      Subscription: [{ Protocol: email, Endpoint: !Ref AlertEmail }]
+  PauseJob: # one job is running away
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: forecast-check-pause-job
+      Subscription: [{ Protocol: lambda, Endpoint: !GetAtt Breaker.Arn }]
+  PauseAll: # project spend limit: everything except the raw archive job
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: forecast-check-pause-all
+      Subscription: [{ Protocol: lambda, Endpoint: !GetAtt Breaker.Arn }]
+  Shutdown: # account spend limit: everything, including the site
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: forecast-check-shutdown
+      Subscription: [{ Protocol: lambda, Endpoint: !GetAtt Breaker.Arn }]
+
+  TopicPolicy:
+    Type: AWS::SNS::TopicPolicy
+    Properties:
+      Topics: [!Ref Alerts, !Ref PauseJob, !Ref PauseAll, !Ref Shutdown]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Service: [budgets.amazonaws.com, cloudwatch.amazonaws.com] }
+            Action: sns:Publish
+            Resource: "*"
+            Condition: { StringEquals: { aws:SourceAccount: !Ref AWS::AccountId } }
+
+  BreakerLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: { LogGroupName: /aws/lambda/forecast-check-breaker, RetentionInDays: 30 }
+
+  BreakerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: sts:AssumeRole }]
+      Policies:
+        - PolicyName: pause-this-project-only
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt BreakerLogs.Arn
+              - Effect: Allow
+                Action: lambda:PutFunctionConcurrency
+                Resource: !Sub "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:forecast-check-*"
+              - Effect: Allow
+                Action: sns:Publish
+                Resource: !Ref Alerts
+              - !If
+                - HasSite
+                - Effect: Allow
+                  Action: [cloudfront:GetDistributionConfig, cloudfront:UpdateDistribution]
+                  Resource: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${DistributionId}"
+                - !Ref AWS::NoValue
+
+  Breaker:
+    Type: AWS::Lambda::Function
+    DependsOn: BreakerLogs
+    Properties:
+      FunctionName: forecast-check-breaker
+      Description: Pauses forecast-check when usage or cost is abnormal. Never touches other projects.
+      Runtime: python3.14
+      Architectures: [arm64]
+      Handler: index.handler
+      Timeout: 60
+      MemorySize: 128
+      Role: !GetAtt BreakerRole.Arn
+      Environment:
+        Variables:
+          ALERTS: !Ref Alerts
+          DISTRIBUTION: !Ref DistributionId
+      Code:
+        ZipFile: |
+          import json, os
+          import boto3
+
+          PREFIX = "forecast-check-"
+          ARCHIVE = PREFIX + "refresh"
+          JOBS = [ARCHIVE, PREFIX + "collect", PREFIX + "transform"]
+
+
+          def plan(topic, message):
+              """Return (jobs to pause, take site offline) for one notification."""
+              if topic.endswith("pause-job"):
+                  alarm = json.loads(message)
+                  if alarm.get("NewStateValue") != "ALARM":
+                      return [], False
+                  names = [d["value"] for d in alarm["Trigger"]["Dimensions"] if d["name"] == "FunctionName"]
+                  return [n for n in names if n in JOBS], False
+              if topic.endswith("pause-all"):
+                  return [j for j in JOBS if j != ARCHIVE], False
+              if topic.endswith("shutdown"):
+                  return list(JOBS), True
+              return [], False
+
+
+          def handler(event, context=None, client=boto3.client):
+              done, failed = [], []
+              for record in event["Records"]:
+                  sns = record["Sns"]
+                  jobs, offline = plan(sns["TopicArn"], sns["Message"])
+                  for job in jobs:
+                      try:
+                          client("lambda").put_function_concurrency(FunctionName=job, ReservedConcurrentExecutions=0)
+                          done.append("paused " + job)
+                      except Exception as e:
+                          failed.append(f"{job}: {type(e).__name__}")
+                  site = os.environ.get("DISTRIBUTION")
+                  if offline and site:
+                      try:
+                          cf = client("cloudfront")
+                          r = cf.get_distribution_config(Id=site)
+                          if r["DistributionConfig"]["Enabled"]:
+                              r["DistributionConfig"]["Enabled"] = False
+                              cf.update_distribution(Id=site, IfMatch=r["ETag"], DistributionConfig=r["DistributionConfig"])
+                          done.append("site offline")
+                      except Exception as e:
+                          failed.append(f"site: {type(e).__name__}")
+              if done or failed:
+                  urgent = "URGENT: " if failed or "site offline" in done else ""
+                  client("sns").publish(
+                      TopicArn=os.environ["ALERTS"],
+                      Subject=urgent + "Forecast Check cost breaker tripped",
+                      Message="Done: " + (", ".join(done) or "nothing") + "\nFailed: " + (", ".join(failed) or "nothing")
+                      + "\n\nPaused jobs collect no data. Gaps in official forecasts are filled from NDFD where possible."
+                      + "\n\nPaste into Claude Code:\nRead PROGRESS.md and docs/OPERATIONS.md in forecast-check. The cost breaker"
+                      + " tripped. Find out why, fix it, then run make resume.")
+              print(json.dumps({"done": done, "failed": failed}))
+              return {"done": done, "failed": failed}
+
+  BreakerRetries:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties: { FunctionName: !Ref Breaker, Qualifier: $LATEST, MaximumRetryAttempts: 2 }
+
+  AllowPauseJob:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Breaker, Action: lambda:InvokeFunction, Principal: sns.amazonaws.com, SourceArn: !Ref PauseJob }
+  AllowPauseAll:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Breaker, Action: lambda:InvokeFunction, Principal: sns.amazonaws.com, SourceArn: !Ref PauseAll }
+  AllowShutdown:
+    Type: AWS::Lambda::Permission
+    Properties: { FunctionName: !Ref Breaker, Action: lambda:InvokeFunction, Principal: sns.amazonaws.com, SourceArn: !Ref Shutdown }
+
+  ProjectBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: forecast-check-project
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: 10, Unit: USD }
+        CostFilters: { TagKeyValue: ["user:project$forecast-check"] }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 50 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref Alerts }]
+        - Notification: { NotificationType: FORECASTED, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref Alerts }]
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref PauseAll }]
+    DependsOn: TopicPolicy
+  AccountBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: forecast-check-account
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit: { Amount: !Ref AccountShutdownUsd, Unit: USD }
+      NotificationsWithSubscribers:
+        - Notification: { NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100 }
+          Subscribers: [{ SubscriptionType: SNS, Address: !Ref Shutdown }]
+    DependsOn: TopicPolicy
+
+  RefreshInvocationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-refresh-invocations
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-refresh }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 6
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+  RefreshDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-refresh-duration
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-refresh }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 300000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+  CollectInvocationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-collect-invocations
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-collect }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 6
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+  CollectDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-collect-duration
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-collect }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1500000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+  TransformInvocationsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-transform-invocations
+      Namespace: AWS/Lambda
+      MetricName: Invocations
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-transform }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 6
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+  TransformDurationAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: forecast-check-transform-duration
+      Namespace: AWS/Lambda
+      MetricName: Duration
+      Dimensions: [{ Name: FunctionName, Value: forecast-check-transform }]
+      Statistic: Sum
+      Period: 3600
+      EvaluationPeriods: 1
+      Threshold: 1800000
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref PauseJob]
+
+Outputs:
+  AlertsTopicArn: { Value: !Ref Alerts }
