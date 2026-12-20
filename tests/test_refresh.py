@@ -24,7 +24,11 @@ class World:
     def __init__(self):
         self.down, self.data, self.raw = (), {}, {}
         self.periods = {"updateTime": "u1", "generatedAt": "g1", "periods": [period(n) for n in range(14)]}
-        self.grid = {"updateTime": "u1", "temperature": {"values": [{"validTime": f"t{n}", "value": n} for n in range(9)]}}
+        self.grid = {
+            "updateTime": "u1",
+            "temperature": {"uom": "wmoUnit:degC", "values": [{"validTime": f"2026-12-20T{n + 12}:00:00+00:00/P1DT2H", "value": n} for n in range(9)]},
+            "snowfallAmount": {"uom": "wmoUnit:mm", "values": [{"validTime": "2026-12-20T12:00:00+00:00/PT6H", "value": 25.4}, {"validTime": "2026-12-20T06:00:00+00:00/PT6H", "value": 99}]},
+        }
 
     def get(self, url):
         if any(d in url for d in self.down):
@@ -113,3 +117,22 @@ def test_impossible_temperature_is_archived_but_not_shown(world):
     with pytest.raises(RuntimeError):
         world.run(1)
     assert world.data["live/current.json"]["cities"]["a"]["forecast"]["periods"][3]["temp_f"] == 33
+
+
+def test_hourly_values_are_expanded_converted_and_never_invented(world):
+    world.run()
+    hourly = world.data["live/current.json"]["cities"]["a"]["hourly"]
+    assert hourly["start"] == "2026-12-20T15:00:00+00:00" and len(hourly["temp_f"]) == 60
+    assert hourly["temp_f"][0] == 37  # the entry that starts at 15:00 is 3 C
+    assert hourly["temp_f"][-1] is None and hourly["wind_mph"] == [None] * 60
+    # The total that ended at 12:00 is over; the one still running keeps its whole span
+    assert hourly["snow_in"] == [{"start": "2026-12-20T12:00:00+00:00", "hours": 6, "amount": 1.0}]
+
+
+def test_a_changed_unit_is_not_shown_but_the_forecast_still_is(world):
+    world.run()
+    world.grid["temperature"]["uom"] = "wmoUnit:K"
+    world.periods["updateTime"] = "u2"
+    assert any("unit is wmoUnit:K" in p for p in world.run(1)["problems"])
+    city = world.data["live/current.json"]["cities"]["a"]
+    assert city["forecast"]["issued_at"] == "u2" and city["hourly"]["updated_at"] == NOW.isoformat(timespec="seconds")

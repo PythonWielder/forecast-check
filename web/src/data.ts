@@ -1,7 +1,15 @@
 export interface Period { name: string; start: string; end: string; is_day: boolean; temp_f: number; rain_chance: number | null; short: string }
+export interface Amount { start: string; hours: number; amount: number }
+type Series = (number | null)[];
+export interface Hourly {
+  issued_at: string; updated_at: string; start: string;
+  temp_f: Series; feels_f: Series; wind_mph: Series; gust_mph: Series; wind_from_deg: Series; humidity: Series; clouds: Series; rain_chance: Series;
+  water_in: Amount[]; snow_in: Amount[]; ice_in: Amount[];
+}
 export interface CityNow {
   city_name: string; time_zone: string;
   forecast?: { issued_at: string; updated_at: string; periods: Period[] };
+  hourly?: Hourly;
   observation?: { station: string; time: string; temp_f: number | null; text: string | null };
 }
 export interface Live { generated_at: string; cities: Record<string, CityNow> }
@@ -20,6 +28,13 @@ export const loadLive = () => json<Live>("/live/current.json");
 export async function loadAccuracy() {
   const manifest = await json<Manifest>("/marts/v1/manifest.json");
   return { builtAt: manifest.built_at, cells: await json<Cell[]>(manifest.files["accuracy.json"]!) };
+}
+
+export interface Observed { start: string; high: (number | null)[]; low: (number | null)[]; rain: (number | null)[]; snow: (number | null)[] }
+let files: Promise<Manifest> | undefined;
+export async function loadObserved(city: string) {
+  files ??= json<Manifest>("/marts/v1/manifest.json");
+  return json<Observed>((await files).files[`observed_${city}.json`]!);
 }
 
 export const SOURCE_NAMES: Record<string, string> = {

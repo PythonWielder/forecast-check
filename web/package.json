@@ -12,6 +12,7 @@
     "@fontsource-variable/archivo": "5.3.1",
     "@playwright/test": "1.66.1",
     "esbuild": "0.28.2",
+    "mermaid": "13.0.0",
     "typescript": "7.1.2"
   }
 }

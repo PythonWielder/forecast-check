@@ -10,12 +10,12 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(after(1));
 });
 
-for (const path of ["/", "/accuracy/"]) {
+for (const path of ["/", "/history/", "/accuracy/"]) {
   test(`${path} is accessible and fits the screen`, async ({ page }, info) => {
     const blocked: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") blocked.push(m.text()); });
     await page.goto(path);
-    await expect(page.locator(path === "/" ? "#headline a" : "#by-lead svg[role=img]")).toBeVisible();
+    await expect(page.locator(path === "/" ? "#headline a" : path === "/history/" ? "#weeks figure >> nth=2" : "#by-lead svg[role=img]")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(blocked).toEqual([]);
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
@@ -27,11 +27,11 @@ for (const path of ["/", "/accuracy/"]) {
 test("seven days are shown, and a city choice can be shared", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("#days li")).toHaveCount(7);
-  await expect(page.locator("#latest")).toContainText("Fort Wayne");
+  await expect(page.locator("h1")).toHaveText("Fort Wayne weather");
   await page.getByRole("radio", { name: "Evansville" }).check({ force: true });
   await expect(page).toHaveURL(/city=evansville/);
   await page.reload();
-  await expect(page.locator("#latest")).toContainText("Evansville");
+  await expect(page.locator("h1")).toHaveText("Evansville weather");
   await expect(page.locator("#latest")).toContainText("CST");
 });
 
@@ -67,4 +67,61 @@ test("chart, table and headline agree, by keyboard too", async ({ page }) => {
   await expect(page.locator("tbody tr")).toHaveCount(7);
   const cell = await page.locator("tbody tr").first().locator("td").first().innerText();
   await expect(page.locator("#takeaway")).toContainText(`${parseFloat(cell).toFixed(1)}° one day ahead`);
+});
+
+test("one slider reads every hourly chart, and matches the table", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".charts figure")).toHaveCount(4);
+  await page.locator("#hour").focus();
+  for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
+  const row = page.locator("#hourly tbody tr").nth(3);
+  const shown = await page.locator(".charts .legend strong").allInnerTexts();
+  await page.locator("#hourly summary").click();
+  const cells = await row.locator("td").allInnerTexts();
+  expect([shown[0], shown[1], shown[2]]).toEqual([cells[0], cells[1], cells[2]]);
+  expect(shown[4]).toBe(`${cells[4]} mph`);
+  expect([shown[5], shown[6]]).toEqual([cells[5], cells[6]]);
+});
+
+test("a snowstorm gets its own chart, and missing hours stay missing", async ({ page }, info) => {
+  const storm = structuredClone(live), hourly = storm.cities["fort-wayne"].hourly;
+  hourly.snow_in = hourly.snow_in.map((a: object, i: number) => ({ ...a, amount: [0, 0.4, 2.1, 3.5, 1][i] ?? 0 }));
+  hourly.water_in = hourly.water_in.map((a: object, i: number) => ({ ...a, amount: [0, 0.04, 0.2, 0.31, 0.1][i] ?? 0 }));
+  hourly.temp_f[6] = null;
+  await page.route("**/live/current.json", (r) => r.fulfill({ json: storm }));
+  await page.goto("/");
+  await expect(page.locator(".charts figure")).toHaveCount(6);
+  await expect(page.locator(".dry")).toHaveText("No measurable ice in the forecast through tomorrow night.");
+  await page.locator("#hour").fill("5");
+  await expect(page.locator(".charts .legend strong").first()).toHaveText("–");
+  await page.screenshot({ path: `test-results/${info.project.name}-storm.png`, fullPage: true });
+});
+
+test("the daily forecast still shows when hourly data is missing", async ({ page }) => {
+  const bare = structuredClone(live);
+  delete bare.cities["fort-wayne"].hourly;
+  await page.route("**/live/current.json", (r) => r.fulfill({ json: bare }));
+  await page.goto("/");
+  await expect(page.locator("#days li")).toHaveCount(7);
+  await expect(page.locator("#hourly")).toBeHidden();
+});
+
+test("look back compares the same week across years, and can be shared", async ({ page }) => {
+  await page.goto("/history/?date=2025-07-04");
+  await expect(page.locator(".card h2")).toHaveText(["2025", "2024", "2023"]);
+  const observed = JSON.parse(readFileSync("tests/fixtures/observed.json", "utf8"));
+  const index = (iso: string) => (Date.parse(iso) - Date.parse(observed.start)) / 8.64e7;
+  const week = observed.high.slice(index("2024-07-01"), index("2024-07-01") + 7);
+  const mean = Math.round(week.reduce((a: number, b: number) => a + b) / 7);
+  await expect(page.locator(".card").nth(1).locator(".temp").first()).toContainText(`${mean}°`);
+  await page.getByRole("button", { name: "Week before" }).click();
+  await expect(page).toHaveURL(/date=2025-06-27/);
+  await page.locator("#date").fill("2024-02-29");
+  await expect(page.locator(".card h2")).toHaveText(["2024", "2023", "2022"]);
+});
+
+test("look back opens on this week and says when records are not in yet", async ({ page }) => {
+  await page.goto("/history/");
+  await expect(page.locator(".card h2")).toHaveText(["2026", "2025", "2024"]);
+  await expect(page.locator(".card").first()).toContainText("No official records yet");
 });

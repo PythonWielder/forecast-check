@@ -1,28 +1,273 @@
-# Indiana Forecast Check
+<div align="center">
 
-How accurate are weather forecasts in Indiana, and do human forecasters beat the models? **[weather.sharlay.com](https://weather.sharlay.com)**
+# 🌦️ Indiana Forecast Check
+
+**How accurate are weather forecasts in Indiana, where are they least reliable, and do human forecasters beat the models?**
 
 [![Check](https://github.com/PythonWielder/forecast-check/actions/workflows/check.yml/badge.svg)](https://github.com/PythonWielder/forecast-check/actions/workflows/check.yml)
 
-The site shows the current National Weather Service forecast for five Indiana cities, and how far off GFS model forecasts have been since March 2021. It is under construction: [PROGRESS.md](PROGRESS.md) lists what exists and what comes next.
+### [▶ See it live at weather.sharlay.com](https://weather.sharlay.com)
 
-- [Where the data comes from](docs/SOURCES.md)
-- [How forecasts are compared with reality](docs/METHODOLOGY.md)
-- [The full plan](WEATHER_DASHBOARD_SPEC.md)
+[![The Now page: today and tomorrow, with hourly charts of temperature, rain chance, wind and humidity](docs/img/now.png)](https://weather.sharlay.com)
 
-## Run it locally
+| [![The Look back page: the same week compared across three years](docs/img/look-back.png)](https://weather.sharlay.com/history/) | [![The Accuracy page: error by days ahead](docs/img/accuracy.png)](https://weather.sharlay.com/accuracy/) |
+|:---:|:---:|
+| **Look back**<br>The same week in past years, since 1991 | **Accuracy**<br>How fast forecasts fade |
 
-Needs Node.js 26. Uses saved sample data.
+</div>
 
+Weather sites show you a forecast and forget it. This one keeps every official forecast and checks it against what happened.
+
+| At a glance | |
+|---|---|
+| **Data** | 616,070 checked forecasts across five cities, from March 2021. Daily weather records from 1991 |
+| **Pipeline** | Python and DuckDB on AWS Lambda and S3. No servers, no databases |
+| **Website** | TypeScript with hand-drawn SVG charts. No framework, no tracking |
+| **Trust** | A second program, sharing no code with the first, recalculates random results from the raw files |
+| **Cost** | Built to stay under $2 a month, with a breaker that shuts it down if it doesn't |
+
+**Contents:** [What the data shows](#what-the-data-shows) · [Architecture](#architecture) · [The archive](#never-lose-a-forecast) · [Can you trust it?](#can-you-trust-the-numbers) · [Data model](#data-model) · [Cost breaker](#a-project-that-cant-run-up-a-bill) · [Decisions](#decisions-and-trade-offs) · [Run it](#run-it-yourself) · [Status](#status)
+
+## What the data shows
+
+These are results for **GFS, NOAA's global computer model**. They are not the National Weather Service forecast, which people edit. That comparison is coming.
+
+### 1. A week ahead, the model still beats a good guess, but not by much
+
+![Average miss by days ahead. GFS grows from 2.9 degrees at one day to 5.7 at seven. The long-term normal misses by 7.7 and repeating the last day by 8.3 to 10.4](docs/img/error-by-lead.svg)
+
+One day ahead, GFS misses the high by 2.9° on average. Seven days ahead it misses by 5.7°, while simply using the long-term normal for the date misses by 7.7°.
+
+### 2. It runs too cold in spring
+
+![Average error by month. Highs are 2.9 degrees too cold in April and close to right in August. Lows are up to 2.3 degrees too warm in November](docs/img/bias-by-month.svg)
+
+In April, highs come in 2.9° too cold on average. In August the lean nearly disappears. Part of the gap comes from [reading hourly values](docs/METHODOLOGY.md), which can miss the true peak.
+
+### 3. Indianapolis is the easiest city, Lafayette the hardest
+
+![Average miss three days ahead: Lafayette 4.0, South Bend 4.0, Evansville 3.9, Fort Wayne 3.5, Indianapolis 3.3 degrees](docs/img/error-by-city.svg)
+
+### 4. A rain forecast a week out is roughly a coin flip
+
+![Share of predicted wet days that were wet: 76 percent one day ahead, falling to 46 percent seven days ahead](docs/img/rain-when-forecast.svg)
+
+When the model calls for rain tomorrow, it rains 76% of the time. Seven days out, 46%. Rain means at least 0.01 inch, and rain forecasts start in January 2024.
+
+<sub>Forecasts from March 24, 2021 to December 6, 2026. Redraw every chart with `python scripts/readme_charts.py data/out`.</sub>
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph gov["Public data"]
+        nws["Weather Service<br/>official forecast"]
+        om["Open-Meteo<br/>past GFS forecasts"]
+        noaa["NOAA<br/>what happened"]
+    end
+
+    subgraph aws["AWS"]
+        job["Lambda<br/>every hour"]
+        raw[("S3 raw<br/>kept forever")]
+        live[("S3 live<br/>latest forecast")]
+        marts[("S3 marts<br/>checked results")]
+        cf["CloudFront"]
+    end
+
+    tr["DuckDB transform<br/>builds and checks"]
+    you(["🧭 Visitor's browser"])
+
+    nws --> job
+    job --> raw
+    job --> live
+    om -- "backfill" --> raw
+    noaa -- "backfill" --> raw
+    raw --> tr --> marts
+    live --> cf
+    marts --> cf
+    cf --> you
+
+    classDef sky fill:#9ccfee,stroke:#1a2747,color:#1a2747
+    classDef data fill:#f3f8fc,stroke:#1a2747,color:#1a2747
+    classDef warm fill:#e2764a,stroke:#1a2747,color:#1a2747
+    class job,cf,tr sky
+    class raw,live,marts,nws,om,noaa data
+    class you warm
 ```
+
+The hourly job runs on its own in AWS. The transform still runs by hand; moving it to a daily schedule is next. Visitors never call the Weather Service, so the site keeps working when it's down.
+
+## Never lose a forecast
+
+The Weather Service only publishes its current forecast. Once replaced, its API won't give the old one back, so the archive has to catch each one.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant s as Scheduler
+    participant j as Hourly job
+    participant w as Weather Service
+    participant r as S3 raw
+    participant l as Live file
+
+    s->>j: Seven minutes past the hour
+    loop Five cities, three products
+        j->>w: Latest forecast?
+        w-->>j: Forecast
+        alt New or changed
+            j->>r: Save it untouched
+        else Same as last hour
+            j->>j: Skip it
+        end
+        j->>j: Check units and ranges
+    end
+    j->>l: Replace with what passed
+```
+
+Three details matter here:
+
+- **Save first, understand second.** If the format changes, the raw file is still kept, even though the site won't show it.
+- **A shorter file isn't a new forecast.** The service drops past hours on every call. The job compares individual values, so only real changes are stored.
+- **One failure stays small.** If one city fails, it keeps its last good forecast with its original time, and the page says when that gets old.
+
+## Can you trust the numbers?
+
+Comparing forecasts with reality is easy to get subtly wrong, so every rule is [written down](docs/METHODOLOGY.md) and tested.
+
+```mermaid
+flowchart LR
+    raw[("Raw files")] --> a["Transform<br/>DuckDB"] --> fact[("Results")]
+    raw --> b["Independent check<br/>plain Python"]
+    fact -- "200 random rows" --> cmp{"Same<br/>answer?"}
+    b --> cmp
+    cmp -- "Yes" --> ok["Publish"]
+    cmp -- "No" --> fix["Find out why"]
+
+    classDef good fill:#cfe5ae,stroke:#1d2a24,color:#1d2a24
+    classDef bad fill:#f2c078,stroke:#1d2a24,color:#1d2a24
+    class ok good
+    class fix bad
+```
+
+It earned its place on the first run: 199 of 200 rows matched. The odd one exposed a real mistake, where long-term normals near New Year included stray days from January 1991. The calculation was fixed, not the check.
+
+Some traps it has to avoid:
+
+| Trap | What happens here |
+|---|---|
+| NOAA's day ignores daylight saving | Days run midnight to midnight standard time, tested on both clock changes |
+| Evansville is on Central time | Tested separately from the other four cities |
+| A baseline that peeks at the future | "Repeat the last day" uses only days that were over when the forecast was made |
+| Comparing different days | Sources are compared only on the same city, date and days ahead |
+| Filling gaps | Missing data stays missing |
+
+## Data model
+
+One row per source, city, variable, date and days ahead.
+
+```mermaid
+erDiagram
+    DIM_CITY ||--o{ FACT_VERIFICATION : "where"
+    DIM_DATE ||--o{ FACT_VERIFICATION : "which day"
+    DIM_SOURCE ||--o{ FACT_VERIFICATION : "who said so"
+    DIM_VARIABLE ||--o{ FACT_VERIFICATION : "high, low or rain"
+    DIM_LEAD ||--o{ FACT_VERIFICATION : "days ahead"
+    FACT_VERIFICATION {
+        double forecast_value
+        double observed_value
+        double error
+        double abs_error
+        double sq_error
+        string raw_key "the file it came from"
+    }
+```
+
+Charts read stored sums and counts and divide at the last moment, because averaging averages gives wrong answers.
+
+## A project that can't run up a bill
+
+AWS has no spending cap, and its billing data arrives hours late. So this watches usage too, which shows up in minutes.
+
+```mermaid
+flowchart LR
+    usage["A job runs far<br/>more than normal"] --> one["Pause that job"]
+    proj["Project reaches<br/>$10 in a month"] --> some["Pause all jobs<br/>except the archive"]
+    acct["Whole account<br/>reaches $21"] --> all["Pause everything,<br/>take the site offline"]
+    one --> mail["Email, then wait<br/>for a person"]
+    some --> mail
+    all --> mail
+
+    classDef low fill:#cfe5ae,stroke:#1d2a24,color:#1d2a24
+    classDef mid fill:#f2c078,stroke:#1d2a24,color:#1d2a24
+    classDef high fill:#cf3421,stroke:#1d2a24,color:#ffffff
+    class one low
+    class some mid
+    class all high
+```
+
+Website traffic is on CloudFront's Free flat-rate plan, which has no overage charges. Pausing a single job was tested against the real system: it stopped within 5 seconds of the alarm.
+
+## Decisions and trade-offs
+
+| Decision | Why | What it costs |
+|---|---|---|
+| **Files instead of a database** | Nothing to run, patch or pay for while idle | Results are rebuilt, not updated in place |
+| **Keep raw data forever** | Any result can be rebuilt, and any rule can change later | Storage grows slowly |
+| **Charts drawn by hand in SVG** | The site's JavaScript stays small and nothing can break upstream | Each new chart type is work |
+| **Rain totals shown in the blocks they arrive in** | Splitting six hours into six bars would invent detail | Less smooth charts |
+| **Schedules in AWS, not GitHub** | GitHub turns off schedules in quiet public repositories | Two places to look |
+| **Infrastructure applied by hand** | The public repository can't change the hosting | A manual step |
+
+## Run it yourself
+
+Needs Node.js 26. No AWS account: it uses saved sample data.
+
+```bash
 cd web
 npm ci
 npm run build
-node serve.mjs
+node serve.mjs        # http://localhost:4173
 ```
 
-Then open http://localhost:4173
+To rebuild the results from scratch, with Python 3.13 or newer:
 
-## Credits
+```bash
+pip install -r requirements-dev.txt
+python scripts/backfill.py ghcn snow openmeteo      # several minutes: it's polite to the free APIs
+python -m pipeline.transform data/raw data/out
+python scripts/independent_check.py data/raw data/out
+```
 
-Forecasts and observations: National Weather Service and NOAA. Past model forecasts: [Open-Meteo.com](https://open-meteo.com/), CC BY 4.0. Not affiliated with or endorsed by NOAA or the National Weather Service. Built with Claude Code.
+```text
+config/locations.yml     the five cities
+pipeline/refresh.py      hourly job: archive and live forecast
+pipeline/transform.py    raw files to results, with data checks
+scripts/                 backfill, independent check, publishing
+infra/                   cost breaker, hosting and jobs, as CloudFormation
+web/                     the site and its browser tests
+docs/                    sources and method
+```
+
+Every push runs the Python tests, checks the infrastructure templates, and opens the site in a real browser at desktop and phone sizes, including outages, stale data and accessibility.
+
+## Status
+
+| | |
+|---|---|
+| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, GFS accuracy since 2021, cost breaker |
+| 🔨 Next | Daily updates of the accuracy data, checking the official forecast, a second forecast source, a pipeline status page |
+| 🗓️ Planned | Humans against models, past official forecasts from NOAA's archive, a pivot explorer with SQL in the browser |
+
+Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_SPEC.md). More on [where the data comes from](docs/SOURCES.md).
+
+**Known limits:** five airports, not all of Indiana. NOAA's daily records arrive about two weeks late. Lafayette has almost no snowfall records since 1998.
+
+---
+
+<div align="center">
+
+Made in Fort Wayne, Indiana, by [Dan Sharlay](https://dan.sharlay.com) with [Claude Code](https://claude.com/claude-code).<br>
+Forecasts and records: National Weather Service and NOAA. Past model forecasts: [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), summarized here.<br>
+Not affiliated with or endorsed by NOAA or the National Weather Service. For warnings, use [weather.gov](https://www.weather.gov).
+
+</div>

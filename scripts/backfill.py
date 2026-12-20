@@ -77,8 +77,15 @@ def ghcn(city, end):
     save("ghcn_daily", "daily", city, f"1991-01-01_{end}", f"https://www.ncei.noaa.gov/access/services/data/v1?{query}", 2)
 
 
+def snow(city, end):
+    query = urllib.parse.urlencode({
+        "dataset": "daily-summaries", "stations": city["ghcn_id"], "startDate": "1991-01-01", "endDate": end,
+        "dataTypes": "SNOW", "units": "standard", "includeAttributes": "true", "format": "json"}, safe=",")
+    save("ghcn_snow", "daily", city, f"1991-01-01_{end}", f"https://www.ncei.noaa.gov/access/services/data/v1?{query}", 2)
+
+
 if __name__ == "__main__":
     yesterday = datetime.now(timezone.utc).date() - timedelta(days=1)
     for source in sys.argv[1:]:
         for city in CITIES:
-            {"openmeteo": openmeteo, "ghcn": ghcn}[source](city, yesterday)
+            {"openmeteo": openmeteo, "ghcn": ghcn, "snow": snow}[source](city, yesterday)

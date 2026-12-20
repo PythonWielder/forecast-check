@@ -110,3 +110,13 @@ def test_a_repeated_download_changes_nothing(tmp_path):
     once = sorted(r[:5] for r in transform.openmeteo_rows(tmp_path, {"x": -6}))
     write(tmp_path, "openmeteo_gfs", body, "b", "2024-06-02T00:00:00+00:00")
     assert sorted(r[:5] for r in transform.openmeteo_rows(tmp_path, {"x": -6})) == once
+
+
+def test_published_history_keeps_gaps_as_gaps(tmp_path):
+    rows = noaa("2024-05-01", 5)
+    del rows[2]
+    write(tmp_path, "ghcn_daily", rows)
+    write(tmp_path, "ghcn_snow", [{"DATE": "2024-05-02", "SNOW": "1.5"}, {"DATE": "2024-05-04", "SNOW": "9", "SNOW_ATTRIBUTES": ",X,W"}])
+    write(tmp_path, "openmeteo_gfs", hourly("2024-05-01T00:00", 72, lambda t: 30.0))
+    got = transform.observed_history(transform.build(tmp_path, [CITY]), "x")
+    assert got["start"] == "2024-05-01" and got["high"] == [50, 50, None, 50, 50] and list(got["snow"]) == [None, 1.5, None, None, None]

@@ -29,6 +29,6 @@ Checked with live requests on 2026-12-20.
 | Lafayette USW00014835 (from 1991-11-01) | 12,734 | 12,730 | 12,671 |
 | Evansville USW00093817 | 13,102 | 13,103 | 13,109 |
 
-Lafayette is complete enough to keep.
+Lafayette is complete enough to keep. Its snowfall is not: almost nothing was recorded from 1998 on, apart from 2011 to 2013.
 
 Still to verify: Open-Meteo's current free-tier limits, and the exact hours official highs and lows cover.

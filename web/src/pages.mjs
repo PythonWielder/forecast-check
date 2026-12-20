@@ -18,6 +18,7 @@ const shell = ({ path, title, description, body, script, css }) => `<!DOCTYPE ht
   <nav aria-label="Main">
     <a class="brand" href="/">Indiana Forecast Check</a>
     <a href="/"${path === "/" ? ' aria-current="page"' : ""}>Now</a>
+    <a href="/history/"${path === "/history/" ? ' aria-current="page"' : ""}>Look back</a>
     <a href="/accuracy/"${path === "/accuracy/" ? ' aria-current="page"' : ""}>Accuracy</a>
   </nav>
   <main>${body}
@@ -37,10 +38,12 @@ export const pages = (assets) => ({
     description: "The current National Weather Service forecast for five Indiana cities, and how accurate forecasts there turn out to be.",
     body: `
     <div id="now" class="sheet">
-      <h1>7-day forecast</h1>
+      <h1 id="title">Indiana weather</h1>
       <div class="filters" id="filters"></div>
       <p class="notice" id="stale" role="status" hidden></p>
       <p id="latest"></p>
+      <div id="hourly" hidden></div>
+      <h2>Next seven days</h2>
       <ol class="days" id="days"></ol>
       <p class="small" id="times"></p>
       <p><a href="https://www.weather.gov">Check weather.gov for warnings and safety information</a></p>
@@ -56,6 +59,18 @@ export const pages = (assets) => ({
       <div class="filters" id="filters"></div>
       <p class="notice" id="stale" role="status" hidden></p>
       <figure id="by-lead"></figure>
+    </div>`,
+  }),
+  "history/index.html": shell({
+    ...assets, path: "/history/", title: "Look back – Indiana Forecast Check",
+    description: "What the weather was this same week in past years, in five Indiana cities since 1991.",
+    body: `
+    <div id="history" class="sheet">
+      <h1 id="takeaway">The same week in past years</h1>
+      <div class="filters" id="filters"></div>
+      <div class="pick" id="pick"></div>
+      <p class="notice" id="stale" role="status" hidden></p>
+      <div id="weeks"></div>
     </div>`,
   }),
   "404.html": shell({

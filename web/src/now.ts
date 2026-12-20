@@ -1,5 +1,6 @@
 import { CITIES, CityNow, Period, loadAccuracy, loadLive, scores } from "./data";
 import { byId, choice, h, showAge } from "./dom";
+import { showHourly } from "./hourly";
 
 const degrees = (t: number) => `${Math.round(t)}°`;
 
@@ -27,15 +28,18 @@ function temp(label: string, p?: Period) {
 function show(city: CityNow) {
   const clock = (iso: string) => new Date(iso).toLocaleString("en-US", { timeZone: city.time_zone, weekday: "short", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
   const o = city.observation;
-  byId("latest").textContent = o && o.temp_f !== null ? `${degrees(o.temp_f)} at ${city.city_name}’s airport${o.text ? `, ${o.text.toLowerCase()}` : ""} (${clock(o.time)})` : "No recent airport reading.";
+  byId("latest").textContent = o && o.temp_f !== null ? `${degrees(o.temp_f)} at the airport${o.text ? `, ${o.text.toLowerCase()}` : ""} (${clock(o.time)})` : "No recent airport reading.";
   const f = city.forecast;
-  byId("days").replaceChildren(...(f ? pairDays(f.periods) : []).map(([date, { day, night }]) => {
+  const pairs = f ? pairDays(f.periods) : [];
+  showHourly(city, pairs);
+  byId("title").textContent = `${city.city_name} weather`;
+  byId("days").replaceChildren(...pairs.map(([date, { day, night }]) => {
     const when = new Date(`${date}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", weekday: "long", month: "short", day: "numeric" });
     const byDay = day?.rain_chance ?? null, byNight = night?.rain_chance ?? null;
     const chance = byDay === null ? byNight : Math.max(byDay, byNight ?? 0);
     const rainLabel = byNight !== null && byNight > (byDay ?? -1) ? "Rain at night" : "Rain by day";
     return h("li", {},
-      h("h2", { class: "when" }, when),
+      h("h3", { class: "when" }, when),
       h("p", { class: "short" }, (day ?? night)!.short),
       temp("High", day), temp("Low", night),
       h("div", { class: "temp" }, chance === null ? "–" : `${chance}%`, h("small", {}, chance === null ? "Rain chance" : rainLabel)),

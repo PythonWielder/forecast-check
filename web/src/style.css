@@ -32,10 +32,52 @@ h1 { font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.12; font-stretch: 1
 
 .days { list-style: none; border-top: 1px solid var(--line); }
 .days li { display: grid; grid-template-columns: 11.5rem 1fr 4rem 4rem 7rem; gap: .25rem 1rem; align-items: baseline; padding: .8rem 0; border-bottom: 1px solid var(--line); }
-.days h2 { font-size: 1.0625rem; }
+.days h3 { font-size: 1.0625rem; }
 .days .temp { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
 .days small { display: block; font-size: .875rem; font-weight: 400; color: var(--soft); }
 .days .record { grid-column: 2 / -1; }
+
+h2 { font-size: 1.375rem; font-stretch: 115%; letter-spacing: -.02em; }
+#latest { font-size: 1.1875rem; font-weight: 500; }
+#hourly > * + *, #weeks > * + * { margin-top: 1.25rem; }
+#days { margin-top: .75rem; }
+.temp { font-size: 1.5rem; font-weight: 700; line-height: 1.1; }
+.temp small { display: block; font-size: .875rem; font-weight: 400; color: var(--soft); }
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+.card { padding: 1.25rem; border-radius: 6px; background: #fff; }
+.card > * + * { margin-top: .6rem; }
+.card h2 { font-size: 1.1875rem; }
+.pair { display: flex; gap: 2rem; }
+.pair .temp { font-size: 2.75rem; }
+.card dl { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; }
+.card dt { color: var(--soft); }
+.card dd { font-weight: 500; text-align: right; }
+.when-row { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .5rem; }
+.when-row output { min-width: 12rem; font-weight: 700; }
+.when-row input { flex: 1 1 16rem; height: 1.75rem; accent-color: var(--ink); cursor: pointer; }
+.charts { display: grid; grid-template-columns: 1fr 1fr; gap: 1.75rem 2rem; }
+.charts figure { min-width: 0; }
+.charts .wide { grid-column: 1 / -1; }
+.charts figcaption { margin-bottom: .25rem; }
+.charts figcaption strong { font-size: 1.0625rem; }
+.charts figure > svg { display: block; width: 100%; height: auto; overflow: visible; touch-action: pan-y; }
+.charts text { fill: var(--soft); font-size: 12.5px; }
+.charts text.name { fill: var(--ink); font-weight: 500; }
+.legend { display: flex; flex-wrap: wrap; gap: 0 1.25rem; min-height: 1.5rem; color: var(--soft); font-size: .9375rem; }
+.legend svg { width: 16px; height: 4px; margin-right: .4rem; vertical-align: middle; }
+.charts .legend strong { display: inline; font-size: inherit; color: var(--ink); }
+.cursor { stroke: var(--ink); stroke-width: 1; opacity: .5; }
+.series.s1, .key.s1 { stroke: #257de0; } .dot.s1, .bar { fill: #257de0; }
+.series.s2, .key.s2 { stroke: #f47230; } .dot.s2 { fill: #f47230; }
+.series.s3, .key.s3 { stroke: #00b894; } .dot.s3 { fill: #00b894; }
+.series.normal, .key.normal { stroke: var(--baseline); stroke-dasharray: 6 4; }
+.cards.three { grid-template-columns: repeat(3, 1fr); }
+.card .key-line { display: block; width: 2.5rem; height: 4px; }
+.pick { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem .75rem; }
+.pick input, .pick button { min-height: 2.75rem; padding: .45rem .9rem; border: 2px solid var(--ink); border-radius: 4px; background: #fff; color: inherit; font: inherit; font-weight: 500; }
+.pick button { background: none; cursor: pointer; }
+.pick button:hover { background: #dcebf6; }
+.dry { font-weight: 500; }
 
 figcaption { margin-bottom: .75rem; }
 figcaption strong { display: block; font-size: 1.1875rem; }
@@ -59,8 +101,10 @@ table { border-collapse: collapse; margin-top: .5rem; font-variant-numeric: tabu
 th, td { padding: .35rem 1rem .35rem 0; text-align: right; border-bottom: 1px solid var(--line); }
 th:first-child { text-align: left; }
 
+@media (max-width: 34rem) { .cards, .cards.three { grid-template-columns: 1fr; } }
 @media (max-width: 40rem) {
   nav { gap: 0 1rem; } nav .brand { font-size: 1rem; font-stretch: 105%; }
+  .charts { grid-template-columns: 1fr; }
   .days li { grid-template-columns: 1fr 1fr 1.6fr; }
   .days .when, .days .short, .days .record { grid-column: 1 / -1; }
 }

@@ -45,6 +45,11 @@ def number(text):
 
 def observation_rows(folder):
     """NOAA daily records run midnight to midnight local standard time. Values that failed NOAA's checks are dropped."""
+    snow = {}
+    for meta, body, _ in read_raw(folder, "ghcn_snow"):
+        for r in body:
+            flags = ((r.get("SNOW_ATTRIBUTES") or "") + ",,").split(",")
+            snow[meta["city_key"], r["DATE"]] = None if flags[1].strip() else number(r.get("SNOW"))
     best = {}
     for meta, body, key in read_raw(folder, "ghcn_daily"):
         for r in body:
@@ -52,7 +57,7 @@ def observation_rows(folder):
             for field in ("TMAX", "TMIN", "PRCP"):
                 flags = ((r.get(field + "_ATTRIBUTES") or "") + ",,").split(",")
                 values.append(None if flags[1].strip() else number(r.get(field)))
-            best[meta["city_key"], r["DATE"]] = (meta["city_key"], r["DATE"], *values, key)
+            best[meta["city_key"], r["DATE"]] = (meta["city_key"], r["DATE"], *values, key, snow.get((meta["city_key"], r["DATE"])))
     return list(best.values())
 
 
@@ -170,7 +175,7 @@ CHECKS = {
 
 def build(raw, cities):
     db = duckdb.connect()
-    db.execute("CREATE TABLE observation (city_key TEXT, obs_date DATE, tmax DOUBLE, tmin DOUBLE, prcp DOUBLE, raw_key TEXT)")
+    db.execute("CREATE TABLE observation (city_key TEXT, obs_date DATE, tmax DOUBLE, tmin DOUBLE, prcp DOUBLE, raw_key TEXT, snow DOUBLE)")
     db.execute("CREATE TABLE openmeteo (city_key TEXT, target_date DATE, lead_days INT, variable_key TEXT, value DOUBLE, raw_key TEXT)")
     db.execute("CREATE TABLE dim_city (city_key TEXT, city_name TEXT, station_id TEXT, time_zone TEXT, region TEXT)")
     db.execute("CREATE TABLE dim_source (source_key TEXT, source_name TEXT, kind TEXT, attribution TEXT)")
@@ -212,6 +217,17 @@ def accuracy_summary(db):
     return [{k: round(v, 3) if isinstance(v, float) else v for k, v in zip(names, r)} for r in rows.fetchall()]
 
 
+def observed_history(db, city):
+    """Every day since 1991, gaps included, as plain lists a browser can read without a database."""
+    rows = db.execute("""
+        SELECT d.day::DATE::TEXT, o.tmax, o.tmin, o.prcp, o.snow
+        FROM (SELECT unnest(generate_series(min(obs_date), max(obs_date), INTERVAL 1 DAY)) AS day FROM observation WHERE city_key = $1) d
+        LEFT JOIN observation o ON o.city_key = $1 AND o.obs_date = d.day::DATE ORDER BY 1""", [city]).fetchall()
+    _, high, low, rain, snow = zip(*rows)
+    whole = [[None if v is None else round(v) for v in s] for s in (high, low)]
+    return {"start": rows[0][0], "high": whole[0], "low": whole[1], "rain": rain, "snow": snow}
+
+
 def publish(db, out, now):
     """Versioned files first, manifest last, so a reader never sees half an update."""
     version = now.strftime("%Y%m%dT%H%M%SZ")
@@ -220,6 +236,8 @@ def publish(db, out, now):
     for table in ("fact_verification", "dim_city", "dim_date", "dim_source", "dim_variable", "dim_lead"):
         db.execute(f"COPY {table} TO '{(folder / table).as_posix()}.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)")
     (folder / "accuracy.json").write_text(json.dumps(accuracy_summary(db), separators=(",", ":")), encoding="utf-8")
+    for (city,) in db.execute("SELECT city_key FROM dim_city").fetchall():
+        (folder / f"observed_{city}.json").write_text(json.dumps(observed_history(db, city), separators=(",", ":")), encoding="utf-8")
     sources = db.execute("SELECT source_key, count(*), min(target_date)::TEXT, max(target_date)::TEXT FROM fact_verification GROUP BY 1 ORDER BY 1").fetchall()
     manifest = {
         "version": version, "built_at": now.isoformat(timespec="seconds"),

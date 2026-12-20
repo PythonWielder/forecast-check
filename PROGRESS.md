@@ -5,6 +5,8 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 ## Done
 - Milestone 0: certificate, DNS, cost protections (`infra/guard.yaml`), hosting on the CloudFront Free plan (`infra/site.yaml`), alert email confirmed, CI
 - Milestone 1: hourly forecast archive (`pipeline/refresh.py`), GFS and NOAA backfill (`scripts/backfill.py`), fact table (`pipeline/transform.py`), independent check, Now and Accuracy pages
+- Owner requests (2026-12-20): hourly charts for today and tomorrow, Look back page comparing the same week across years (`web/src/history.ts`), full README. The spec's Look back page, past forecasts for a chosen day, is still to come and should join this one
+- dan.sharlay.com and www.bodya.com moved to the CloudFront Free plan (templates in their own repos). `PriceClass` must be unset for a distribution to qualify
 
 ## Next
 1. Activate the `project` cost allocation tag once AWS lists it (up to 24 hours after 2026-12-20). Until then the project budget sees nothing.
@@ -14,10 +16,12 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 5. Milestones 3 to 6, then the link on dan.sharlay.com.
 
 ## Commands
-    python scripts/backfill.py ghcn openmeteo
+    python scripts/backfill.py ghcn snow openmeteo
     python -m pipeline.transform data/raw data/out
     python scripts/independent_check.py data/raw data/out
     python scripts/publish.py raw marts site
+    python scripts/readme_charts.py data/out
+    cd web && npm run build && node shots.mjs      README screenshots
     python scripts/deploy_jobs.py
     python scripts/resume.py        after the cost breaker trips
 
@@ -28,6 +32,7 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 - `make` is not on the build PC; every make target needs a Python equivalent.
 
 ## Known problems
+- README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.
 - The transform takes about a minute on the build PC, mostly the long-term normal join. Speed it up before moving it to Lambda.
 - Old `marts/v1/<version>/` folders pile up. Add cleanup with the daily job.
 - A missing page without a file extension redirects before showing the 404 page, like the other Sharlay sites.

@@ -1,7 +1,8 @@
 import { accuracyPage } from "./accuracy";
+import { historyPage } from "./history";
 import { nowPage } from "./now";
 
-const page = document.getElementById("now") ? nowPage : document.getElementById("accuracy") ? accuracyPage : null;
+const page = document.getElementById("now") ? nowPage : document.getElementById("accuracy") ? accuracyPage : document.getElementById("history") ? historyPage : null;
 page?.().catch((error) => {
   console.error(error);
   const notice = document.getElementById("stale")!;
