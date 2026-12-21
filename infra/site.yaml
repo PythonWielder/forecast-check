@@ -4,6 +4,9 @@ Description: Storage and website for forecast-check. Deploy in us-east-1 after g
 Parameters:
   CertificateArn: { Type: String }
   DomainName: { Type: String, Default: weather.sharlay.com }
+  GitHubSubject:
+    Type: String
+    Description: OIDC subject allowed to publish the site (this repository's main branch).
 
 Resources:
   # Never expires, never overwritten in place: the permanent forecast archive
@@ -134,7 +137,43 @@ Resources:
           SslSupportMethod: sni-only
           MinimumProtocolVersion: TLSv1.2_2021
 
+  # Pages only: it cannot touch the archive, the results, the jobs or the hosting.
+  # The OIDC provider belongs to the sharlay-sites stack.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Lets GitHub Actions publish the weather site pages. Nothing else.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: { Federated: !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com" }
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Ref GitHubSubject
+      Policies:
+        - PolicyName: publish-pages
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt DataBucket.Arn
+                Condition: { StringLike: { s3:prefix: site/* } }
+              - Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${DataBucket.Arn}/site/*"
+              - Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+              - Effect: Allow # publish.py looks up the bucket and distribution
+                Action: cloudformation:DescribeStacks
+                Resource: !Ref AWS::StackId
+
 Outputs:
+  DeployRoleArn: { Value: !GetAtt DeployRole.Arn }
   RawBucketName: { Value: !Ref RawBucket }
   DataBucketName: { Value: !Ref DataBucket }
   DistributionId: { Value: !Ref Distribution }

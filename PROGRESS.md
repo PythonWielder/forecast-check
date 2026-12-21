@@ -8,13 +8,13 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 - Owner requests (2026-12-20): hourly charts for today and tomorrow, Look back page comparing the same week across years (`web/src/history.ts`), full README. The spec's Look back page, past forecasts for a chosen day, is still to come and should join this one
 - dan.sharlay.com and www.bodya.com moved to the CloudFront Free plan (templates in their own repos). `PriceClass` must be unset for a distribution to qualify
 - Milestone 2: daily collector (`pipeline/collect.py`), transform (`pipeline/transform.py`, `job.py`) and health job (`health.py`) in Lambda, MOS, airport readings, official forecasts ready to score, email rules, Pipeline page, `docs/OPERATIONS.md`, `docs/COST.md`. Gate results are below
+- Publishing (2026-12-21): pushing to `main` publishes the site once the checks pass, through a role that can only write pages (`DeployRole` in `infra/site.yaml`). The repository variable `AWS_ROLE_ARN` holds its address. Jobs, results and infrastructure are still deployed by hand
+- The `project` cost allocation tag is on since 2026-12-21, so the project budget only counts spending from about then
 
 ## Next
 1. Milestones 3 to 6.
-2. Activate the `project` cost allocation tag once AWS lists it (up to 24 hours after 2026-12-20). Until then the project budget sees nothing.
-3. Trigger pause-all, shutdown and the remaining alarms for real. Pausing one job was tested for real.
-4. GitHub OIDC deploy role, so pushing publishes the site. It must reuse the OIDC provider owned by the `sharlay-sites` stack.
-5. Compare the first real bill with `docs/COST.md`.
+2. Trigger pause-all, shutdown and the remaining alarms for real. Pausing one job was tested for real.
+3. Compare the first real bill with `docs/COST.md`.
 
 ## Milestone 2 gate (2026-12-20)
 Passed. On a temporary 20-minute schedule, the collector and the transform each succeeded on every scheduled run, at least five in a row, with every source and city. The daily schedules are back.
