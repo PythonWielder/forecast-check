@@ -1,5 +1,5 @@
 import { CITIES, CityNow, Period, Track, loadAccuracy, loadLive, loadTracks, scores } from "./data";
-import { byId, choice, h, showAge } from "./dom";
+import { byId, choice, h, ready, showAge } from "./dom";
 import { showHourly } from "./hourly";
 
 const degrees = (t: number) => `${Math.round(t)}°`;
@@ -69,6 +69,7 @@ export async function nowPage() {
   const render = () => { const c = live.cities[city()]; if (c) show(city(), c, tracks); };
   const city = choice("city", "City", CITIES, render);
   render();
+  ready();
   // The forecast is complete without the scores, so a failure from here on is not worth an error message
   tracks = await loadTracks().catch(() => []);
   if (tracks.length) render();

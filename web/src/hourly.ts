@@ -1,5 +1,5 @@
 import type { CityNow, Hourly, Period } from "./data";
-import { byId, h, s } from "./dom";
+import { byId, h, s, when } from "./dom";
 
 type Values = (number | null)[];
 interface Line { label: string; values: Values; unit: string }
@@ -20,8 +20,8 @@ const W = 440, H = 190, LEFT = 40, RIGHT = 10, TOP = 22, BOTTOM = 28;
 
 export function showHourly(city: CityNow, pairs: [string, { day?: Period; night?: Period }][]) {
   const box = byId("hourly"), data = city.hourly;
-  const local = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleString("en-US", { timeZone: city.time_zone, ...o });
-  const dateOf = (t: number) => new Date(t).toLocaleDateString("en-CA", { timeZone: city.time_zone });
+  const local = (t: number, o: Intl.DateTimeFormatOptions) => when(t, { timeZone: city.time_zone, ...o });
+  const dateOf = (t: number) => when(t, { timeZone: city.time_zone, year: "numeric", month: "2-digit", day: "2-digit" }, "en-CA");
   const start = data ? Date.parse(data.start) : 0;
   const skip = Math.max(0, Math.floor((Date.now() - start) / HOUR));
   const today = dateOf(Date.now());

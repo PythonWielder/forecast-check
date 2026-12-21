@@ -48,7 +48,7 @@ export const pages = (assets) => ({
     ...assets, path: "/", title: "Indiana Forecast Check",
     description: "The current National Weather Service forecast for five Indiana cities, and how accurate forecasts there turn out to be.",
     body: `
-    <div id="now" class="sheet">
+    <div id="now" class="sheet loading">
       <h1 id="title">Indiana weather</h1>
       <div class="filters" id="filters"></div>
       <p class="notice" id="stale" role="status" hidden></p>
@@ -65,7 +65,7 @@ export const pages = (assets) => ({
     ...assets, path: "/accuracy/", title: "Accuracy – Indiana Forecast Check",
     description: "How far off weather forecasts are in Indiana, by days ahead, city, month and chance of rain.",
     body: `
-    <div id="accuracy" class="sheet">
+    <div id="accuracy" class="sheet loading">
       <h1 id="takeaway">How accurate are the forecasts?</h1>
       <div class="filters" id="filters"></div>
       <p class="notice" id="stale" role="status" hidden></p>
@@ -78,7 +78,7 @@ export const pages = (assets) => ({
     ...assets, path: "/history/", title: "Look back – Indiana Forecast Check",
     description: "What the weather was in past years in five Indiana cities, and what was forecast for any day since 2021.",
     body: `
-    <div id="history" class="sheet">
+    <div id="history" class="sheet loading">
       <h1 id="takeaway">The same week in past years</h1>
       <div class="filters" id="filters"></div>
       <div class="pick" id="pick"></div>
@@ -90,7 +90,7 @@ export const pages = (assets) => ({
     ...assets, path: "/pipeline/", title: "Pipeline – Indiana Forecast Check",
     description: "Whether the data behind Indiana Forecast Check is arriving, current and passing its checks.",
     body: `
-    <div id="pipeline" class="sheet">
+    <div id="pipeline" class="sheet loading">
       <h1 id="takeaway">Pipeline status</h1>
       <p class="notice" id="stale" role="status" hidden></p>
       <div id="status"></div>

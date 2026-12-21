@@ -40,3 +40,14 @@ export function showAge(when: string, limitHours: number, what: string) {
   notice.hidden = hours <= limitHours;
   notice.textContent = hours < 48 ? `${what} is ${Math.floor(hours)} hours old. Updates may be delayed.` : `${what} is ${Math.floor(hours / 24)} days old. Updates may be delayed.`;
 }
+
+/** Show the page. Until this runs only the heading is visible, so nothing jumps while data loads. */
+export const ready = () => document.querySelector(".loading")?.classList.remove("loading");
+
+const formats = new Map<string, Intl.DateTimeFormat>();
+/** Same result as toLocaleString, but a formatter is slow to make, so each kind is made once. */
+export function when(t: number | string, options: Intl.DateTimeFormatOptions, locale = "en-US") {
+  const key = locale + JSON.stringify(options);
+  if (!formats.has(key)) formats.set(key, new Intl.DateTimeFormat(locale, options));
+  return formats.get(key)!.format(new Date(t));
+}

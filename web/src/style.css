@@ -15,6 +15,8 @@ a { color: inherit; text-underline-offset: .2em; }
 [hidden] { display: none !important; }
 
 .sheet { padding: clamp(1.25rem, 4vw, 2.5rem); border-radius: 6px; border-top: 8px solid var(--edge); background: var(--sheet); box-shadow: 0 20px 35px rgb(26 24 32 / .25); }
+/* Until the data is in, hold the space and show only the heading, so nothing jumps */
+.sheet.loading { min-height: 100vh; } .loading > :not(h1) { visibility: hidden; }
 .sheet > * + * { margin-top: 1.25rem; }
 h1 { font-size: clamp(1.6rem, 4.5vw, 2.4rem); line-height: 1.12; font-stretch: 125%; letter-spacing: -.03em; text-wrap: balance; }
 .small { font-size: .9375rem; color: var(--soft); }

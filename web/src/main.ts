@@ -1,4 +1,5 @@
 import { accuracyPage } from "./accuracy";
+import { ready } from "./dom";
 import { historyPage } from "./history";
 import { nowPage } from "./now";
 import { pipelinePage } from "./pipeline";
@@ -9,4 +10,4 @@ page?.().catch((error) => {
   const notice = document.getElementById("stale")!;
   notice.textContent = "Some data could not be loaded. Please try again shortly, or visit weather.gov for the forecast.";
   notice.hidden = false;
-});
+}).finally(ready);

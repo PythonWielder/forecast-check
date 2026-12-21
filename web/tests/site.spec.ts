@@ -229,3 +229,17 @@ test("accuracy still works when the newer charts are missing", async ({ page }) 
   await expect(page.locator("#by-lead svg[role=img]")).toBeVisible();
   await expect(page.locator("#more figure")).toHaveCount(1);
 });
+
+for (const path of ["/", "/history/", "/history/?view=day&date=2022-12-23", "/accuracy/"]) {
+  test(`${path} does not jump while it loads`, async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).moved = 0;
+      new PerformanceObserver((list) => { for (const e of list.getEntries() as any[]) if (!e.hadRecentInput) (window as any).moved += e.value; }).observe({ type: "layout-shift", buffered: true });
+    });
+    await page.route("**/marts/**", async (r) => { await new Promise((done) => setTimeout(done, 150)); await r.continue(); });
+    await page.goto(path);
+    await expect(page.locator(".loading")).toHaveCount(0);
+    await page.waitForTimeout(700);
+    expect(await page.evaluate(() => (window as any).moved)).toBeLessThan(0.1);
+  });
+}
