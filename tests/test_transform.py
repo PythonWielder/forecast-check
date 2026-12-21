@@ -315,6 +315,23 @@ def test_chart_summaries_add_up(clean):
     assert charts["bias"] == []  # the made-up world has no full year
 
 
+def test_the_explore_file_holds_the_fact_rows_and_marks_shared_cases(clean):
+    db, read = results(clean)
+    manifest = json.loads((clean / "marts/v1/manifest.json").read_text())
+    explore = f"read_parquet('{clean.as_posix()}{manifest['files']['explore.parquet']}')"
+    keys = "source_key, city_key, variable_key, period, target_date, lead_days"
+    facts_ = f"SELECT {keys}, forecast_value::FLOAT, observed_value::FLOAT FROM fact_verification WHERE period <> 'daily' AND variable_key <> 'precip_event'"
+    rows = f"SELECT {keys}, forecast, actual FROM {explore}"
+    assert db.execute(f"SELECT count(*) FROM {explore}").fetchone()[0] == db.execute(f"SELECT count(*) FROM ({facts_})").fetchone()[0] > 0
+    assert db.execute(f"SELECT count(*) FROM (({facts_} EXCEPT {rows}) UNION ALL ({rows} EXCEPT {facts_}))").fetchone()[0] == 0
+    marked = dict(db.execute(f"""SELECT source_key, count(*) FROM {explore} WHERE common AND variable_key LIKE 'temp%'
+        AND source_key IN ('nws_official', 'nws_mos', 'openmeteo_gfs') GROUP BY 1""").fetchall())
+    charts = {}
+    for r in read("charts.json")["official"]:
+        charts[r["source_key"]] = charts.get(r["source_key"], 0) + r["n"]
+    assert marked == charts and marked
+
+
 def test_biggest_misses_are_the_biggest(clean):
     db, read = results(clean)
     misses = read("misses.json")

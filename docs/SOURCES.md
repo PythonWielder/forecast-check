@@ -35,3 +35,7 @@ Lafayette is complete enough to keep. Its snowfall is not: almost nothing was re
 Official highs cover 7 AM to 7 PM and lows 7 PM to 8 AM, local standard time, read from `validTime` in the gridpoint data.
 
 Open-Meteo's free tier allows 10,000 calls a day for non-commercial use, such as a personal site without ads or subscriptions, and requires credit. Large requests count as several calls: our daily update counts as about 11.
+
+## Software on the Explore page
+
+[Perspective](https://perspective-dev.github.io/) (Apache 2.0) draws the pivot table and charts, and [DuckDB-Wasm](https://duckdb.org/docs/stable/clients/wasm/overview) (MIT) runs the queries. Both are served from this site, not from a third party.

@@ -9,7 +9,13 @@
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
+    "@duckdb/duckdb-wasm": "1.32.0",
     "@fontsource-variable/archivo": "5.3.1",
+    "@perspective-dev/client": "5.13.1",
+    "@perspective-dev/server": "5.13.1",
+    "@perspective-dev/viewer": "5.13.1",
+    "@perspective-dev/viewer-charts": "5.13.1",
+    "@perspective-dev/viewer-datagrid": "5.13.1",
     "@playwright/test": "1.66.1",
     "esbuild": "0.28.2",
     "mermaid": "13.0.0",

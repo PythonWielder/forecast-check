@@ -1,0 +1,24 @@
+@import "@perspective-dev/viewer/dist/css/pro-light.css";
+/* The pivot table is wide, so this page is too */
+body:has(#explore) > * { max-width: 84rem; }
+#load-status { font-weight: 500; }
+progress { width: 100%; height: .75rem; accent-color: var(--ink); }
+#tools > * + * { margin-top: 1rem; } #tools > h2 { margin-top: 2.25rem; }
+#about { font-size: 1.125rem; font-weight: 500; }
+.small-screen { display: none; }
+#viewer { display: block; position: relative; height: min(42rem, 80vh); min-height: 26rem; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+/* Sources run in alphabetical order, so each keeps the color it has on the other pages */
+#viewer, #viewer [theme] {
+  --psp-interface--font-family: "Archivo", system-ui, sans-serif; --psp-charts--label--font-family: "Archivo", system-ui, sans-serif; --psp-charts--font-family: "Archivo", system-ui, sans-serif;
+  --psp-charts--series-1--color: #257de0; --psp-charts--series-2--color: #f47230; --psp-charts--series-3--color: #6b3fa0; --psp-charts--series-4--color: #66718a; --psp-charts--series-5--color: #1a2747;
+}
+#explore .pick select { min-height: 2.75rem; max-width: 100%; padding: .45rem .9rem; border: 2px solid var(--ink); border-radius: 4px; background: #fff; color: inherit; font: inherit; font-weight: 500; }
+.pick button:disabled { opacity: .5; cursor: default; }
+textarea { width: 100%; padding: .8rem 1rem; border: 2px solid var(--ink); border-radius: 4px; background: #fff; color: inherit; font: .9375rem/1.5 ui-monospace, Consolas, monospace; resize: vertical; }
+#sql-status { flex: 1 1 16rem; overflow-wrap: anywhere; }
+#result { max-height: 32rem; overflow: auto; }
+#result th, #result td { text-align: left; white-space: nowrap; } #result .number { text-align: right; }
+#result th { position: sticky; top: 0; background: var(--sheet); }
+.meanings { display: grid; grid-template-columns: auto 1fr; gap: .4rem 1.25rem; margin-top: .75rem; } .meanings dt { font-weight: 500; }
+@media (max-width: 64rem) { .small-screen { display: block; } }
+@media (max-width: 40rem) { .meanings { grid-template-columns: 1fr; gap: .1rem; } .meanings dd + dt { margin-top: .5rem; } }

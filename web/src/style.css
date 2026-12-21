@@ -119,7 +119,7 @@ th:first-child { text-align: left; }
 @media (max-width: 34rem) { .cards, .cards.three { grid-template-columns: 1fr; } }
 @media (max-width: 40rem) {
   .plain td { white-space: normal; }
-  nav { gap: 0 1.25rem; } nav .brand { flex-basis: 100%; }
+  nav { gap: 0 .75rem; font-size: .9375rem; } nav .brand { flex-basis: 100%; }
   .charts { grid-template-columns: 1fr; } .charts text { font-size: 15px; }
   #weeks th, #weeks td { padding-right: .6rem; }
   .days li { grid-template-columns: 1fr 1fr 1.6fr; }

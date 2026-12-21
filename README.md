@@ -276,8 +276,8 @@ Every push runs the Python tests, checks the infrastructure templates, and opens
 
 | | |
 |---|---|
-| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, every past forecast for any day since 2021, people against models since 2021, accuracy by days ahead, city, month and rain chance, daily updates, pipeline status page, cost breaker |
-| 🔨 Next | A pivot explorer with SQL in the browser |
+| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, every past forecast for any day since 2021, people against models since 2021, accuracy by days ahead, city, month and rain chance, daily updates, pipeline status page, cost breaker, a pivot explorer with SQL in the browser |
+| 🔨 Next | Final polish of the docs and a fresh-clone test |
 
 Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_SPEC.md). More on [where the data comes from](docs/SOURCES.md).
 

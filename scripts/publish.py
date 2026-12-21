@@ -45,7 +45,10 @@ for what in sys.argv[1:]:
         s3("cp", "data/marts/v1/manifest.json", f"{data}/marts/v1/manifest.json", "--cache-control", "public, max-age=60, s-maxage=300")
         s3("cp", "data/state/transform.json", f"{data}/state/transform.json")
     elif what == "site":
-        s3("sync", "web/dist/assets", f"{data}/site/assets", "--cache-control", "public, max-age=31536000, immutable")
+        forever = ("--cache-control", "public, max-age=31536000, immutable")
+        s3("sync", "web/dist/assets", f"{data}/site/assets", "--exclude", "packed/*", *forever)
+        for kind, name in (("application/wasm", "*.wasm"), ("text/javascript", "*.js")):  # already compressed by the build
+            s3("sync", "web/dist/assets/packed", f"{data}/site/assets/packed", "--exclude", "*", "--include", name, "--content-type", kind, "--content-encoding", "br", *forever)
         s3("sync", "web/dist", f"{data}/site", "--delete", "--exclude", "assets/*", "--cache-control", "public, max-age=0, s-maxage=86400, must-revalidate")
         session.client("cloudfront").create_invalidation(
             DistributionId=out["DistributionId"],

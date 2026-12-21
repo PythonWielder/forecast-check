@@ -15,6 +15,8 @@ Target: under $2 a month. Prices are for us-east-1, read from AWS's price list o
 
 Lambda's free allowance of 400,000 GB-seconds a month covers the compute about 80 times over, unless other projects in the account use it. The one-time history download cost less than $0.01 of the $5 limit: 270 small uploads.
 
+The Explore page does its work in the visitor's browser. Each first visit downloads about 11 MB, so the Free plan's 100 GB a month covers roughly 9,000 of them.
+
 Storage grows by about 250 MB a year, which adds less than $0.01 to the monthly bill each year.
 
 **Still to do:** compare this with the first real bill.

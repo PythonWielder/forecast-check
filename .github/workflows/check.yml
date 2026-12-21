@@ -25,7 +25,7 @@ jobs:
         working-directory: web
       - run: npm run check && npm run build
         working-directory: web
-      - run: npx playwright install --with-deps chromium && npx playwright test
+      - run: npx playwright install --with-deps chromium firefox webkit && npx playwright test
         working-directory: web
 
   deploy:

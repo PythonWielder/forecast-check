@@ -12,9 +12,10 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 - The `project` cost allocation tag is on since 2026-12-21, so the project budget only counts spending from about then
 - Milestone 3 (2026-12-21): `agg_cube` in `pipeline/transform.py`, past forecasts for one day and the biggest misses on the Look back page (`web/src/day.ts`), and charts by city, month and rain chance on the Accuracy page (`web/src/more.ts`). The people-against-models chart is built and stays hidden until every day ahead has 100 matched cases
 - Milestone 4 (2026-12-21): official forecasts since March 2021 from NOAA's archive (`scripts/ndfd.py`), run on the owner's PC at no AWS cost. People beat both models at every day ahead. The independent check covers them
+- Milestone 5 (2026-12-21): Explore page (`web/src/explore.ts`, `presets.ts`). DuckDB-Wasm holds `explore.parquet` in the visitor's browser and answers both Perspective and the SQL box, so AWS only serves files. Every ready-made view is tested against the pipeline's own numbers
 
 ## Next
-1. Milestones 5 and 6. The explorer must run in the visitor's browser: no new AWS services.
+1. Milestone 6.
 2. Trigger pause-all, shutdown and the remaining alarms for real, only once the owner agrees: it takes the site offline. Pausing one job was tested for real.
 3. Compare the first real bill with `docs/COST.md`.
 
@@ -33,6 +34,7 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
     python scripts/readme_charts.py data
     cd web && npm run build && node shots.mjs      README screenshots
     python scripts/deploy_jobs.py
+    python web/tests/fixtures/make_explore.py      after a rebuild, to refresh the Explore test data
     python scripts/resume.py        after the cost breaker trips
 
 ## Decisions
@@ -46,7 +48,12 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 
 - The transform has 512 MB of disk in Lambda, shared with its input files. After any change that adds rows, run it once in AWS straight away. On 2026-12-21 five more years of forecasts broke it until file names were stored once.
 
+- Explore: Perspective reads from DuckDB through its virtual server, so its own 2.7 MB engine is never downloaded. Libraries are self-hosted, stored Brotli-compressed under `assets/packed/`, and total about 11 MB with the data. That page alone has a looser security policy (WebAssembly, `blob:` workers, inline styles), still with no `eval` and no other sites. DuckDB's Parquet reader is in `web/vendor/`.
+- `@duckdb/duckdb-wasm` stays on 1.32.0, the newest stable version Perspective accepts.
+
 ## Known problems
+- Explore's charts need `OffscreenCanvas`. Browsers without it, including Playwright's WebKit on Windows, get the same view as a table. Charts have not been seen on a real Safari yet.
+- On Explore, colors follow the alphabetical order of what is shown. The ready-made views match the other pages; a view that leaves out a source may not.
 - README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.
 - The airport data has 22 values dropped because they disagree with NOAA's record. They are real gaps, not errors to fix.
 - A missing page without a file extension redirects before showing the 404 page, like the other Sharlay sites.

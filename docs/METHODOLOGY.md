@@ -41,6 +41,7 @@ Days ahead is the target date minus the issue date.
 - A source with nothing new for 14 days leaves the current comparison by itself.
 - GFS highs and lows are the extremes of hourly values, so they lean slightly toward missing the peak.
 - **GFS has a head start on MOS.** A GFS value "one day ahead" was forecast 24 hours before that hour. The MOS high one day ahead was issued 36 to 43 hours before the same afternoon. Read small GFS wins with that in mind.
+- The [Explore page](https://weather.sharlay.com/explore/) reads the same scored rows, without the midnight-to-midnight ones. Its `all_sources` column marks the cases every forecaster covered, which is what the people-against-models chart uses. Tests compare its ready-made views with that chart's own numbers.
 
 ## How results are checked
 

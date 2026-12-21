@@ -405,6 +405,17 @@ def biggest_misses(db):
         ORDER BY city_key, source_key, abs_error DESC, target_date DESC"""))
 
 
+# Fact rows for the Explore page, small enough for a browser: only what the charts score, and nothing it can work out itself.
+# `common` marks the cases every forecaster covered (the two that give a chance of rain, all three for temperatures)
+EXPLORE_SQL = """
+    SELECT source_key, city_key, variable_key, period, target_date, lead_days::TINYINT AS lead_days, forecast_value::FLOAT AS forecast, observed_value::FLOAT AS actual,
+           count(*) FILTER (kind <> 'baseline') OVER (PARTITION BY city_key, variable_key, period, target_date, lead_days)
+               = CASE variable_key WHEN 'precip_prob' THEN 2 ELSE 3 END AS common
+    FROM fact_verification JOIN dim_source USING (source_key)
+    WHERE period <> 'daily' AND variable_key <> 'precip_event'
+    ORDER BY variable_key, period, city_key, target_date, source_key, lead_days"""
+
+
 def observed_history(db, city):
     """Every day since 1991, gaps included, as plain lists a browser can read without a database."""
     rows = db.execute("""
@@ -426,6 +437,7 @@ def publish(db, root, now):
     folder.mkdir(parents=True, exist_ok=True)
     for table in ("fact_verification", "dim_city", "dim_date", "dim_source", "dim_variable", "dim_lead", "agg_cube"):
         db.execute(f"COPY {table} TO '{(folder / table).as_posix()}.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)")
+    db.execute(f"COPY ({EXPLORE_SQL}) TO '{(folder / 'explore.parquet').as_posix()}' (FORMAT PARQUET, COMPRESSION ZSTD, COMPRESSION_LEVEL 12)")
 
     def save(name, value):
         (folder / name).write_text(json.dumps(value, separators=(",", ":")), encoding="utf-8")
