@@ -153,7 +153,19 @@ for meta, body in bodies("nws_official"):
         official[meta["city_key"], meta["product"]].append((meta["fetched_at"][:16], body))
 
 
-def forecast(source, city, variable, period, day, lead):
+noaa_archive = {}
+for meta, body in bodies("nws_official"):
+    if meta["product"] == "ndfd":
+        noaa_archive.update(((meta["city_key"], r["element"], r["day"], r["end"][:13]), r["value"]) for r in json.loads(body))
+
+
+def archived(city, name, period, day, lead):
+    end = f"{day + timedelta(days=1)}T00" if period == "day" else f"{day}T12"
+    v = noaa_archive[city, {"rain": "pop12", "temp_max": "maxt", "temp_min": "mint"}[name], str(day - timedelta(days=lead)), end]
+    return v / 100 if name == "rain" else float(round((v - 273.15) * 1.8 + 32))
+
+
+def forecast(source, city, variable, period, day, lead, method):
     name = "rain" if variable.startswith("precip") else variable
     if source == "persistence":
         return truth(city, name, period, day - timedelta(days=lead + 1))
@@ -169,6 +181,8 @@ def forecast(source, city, variable, period, day, lead):
         ends = datetime(day.year, day.month, day.day) + timedelta(days=1 if period == "day" else 0, hours=0 if period == "day" else 12)
         row = mos[city, "GFS" if lead < 3 else "MEX", (day - timedelta(days=lead)).isoformat(), ends.strftime("%Y-%m-%d %H")]
         return float(row[1]) / 100 if name == "rain" else float(row[0])
+    if source == "nws_official" and method == "ndfd":
+        return archived(city, name, period, day, lead)
     if source == "nws_official":
         issue = day - timedelta(days=lead)
         body = json.loads(max(x for x in official[city, "forecast" if name == "rain" else "grid"] if x[0] <= f"{issue}T12:30")[1])["properties"]
@@ -187,27 +201,27 @@ def forecast(source, city, variable, period, day, lead):
 
 db = duckdb.connect()
 bad = checked = 0
-columns = "source_key, city_key, variable_key, period, target_date, lead_days, forecast_value, observed_value, error, abs_error, sq_error"
+columns = "source_key, city_key, variable_key, period, target_date, lead_days, forecast_value, observed_value, error, abs_error, sq_error, ingest_method"
 for (source,) in db.execute(f"SELECT DISTINCT source_key FROM '{fact}' ORDER BY 1").fetchall():  # 100 from each, so small sources are tested too
     rows = db.execute(f"SELECT {columns} FROM '{fact}' WHERE source_key = ? ORDER BY ALL", [source]).fetchall()
     for r in random.Random(seed).sample(rows, min(100, len(rows))):
         source, city, variable, period, day, lead = r[:6]
-        f, o = forecast(source, city, variable, period, day, lead), truth(city, "rain" if variable.startswith("precip") else variable, period, day)
+        f, o = forecast(source, city, variable, period, day, lead, r[11]), truth(city, "rain" if variable.startswith("precip") else variable, period, day)
         checked += 1
-        if f is None or o is None or any(abs(a - b) > 1e-6 for a, b in zip((f, o, f - o, abs(f - o), (f - o) ** 2), r[6:])):
+        if f is None or o is None or any(abs(a - b) > 1e-6 for a, b in zip((f, o, f - o, abs(f - o), (f - o) ** 2), r[6:11])):
             bad += 1
             print("MISMATCH", r, "expected", f, o)
 print(f"seed {seed}: {checked - bad} of {checked} random rows match")
 
 for variable, period in (("temp_max", "daily"), ("temp_min", "daily"), ("temp_max", "day"), ("temp_min", "night")):
     mae = {s: [m for (m,) in db.execute(f"SELECT avg(abs_error) FROM '{fact}' WHERE variable_key = ? AND period = ? AND source_key = ? GROUP BY lead_days ORDER BY lead_days",
-                                        [variable, period, s]).fetchall()] for s in ("openmeteo_gfs", "nws_mos", "climatology", "persistence")}
+                                        [variable, period, s]).fetchall()] for s in ("nws_official", "openmeteo_gfs", "nws_mos", "climatology", "persistence")}
     for s, m in mae.items():
         if m:
             print(variable, period.ljust(5), s.ljust(14), " ".join(f"{x:5.2f}" for x in m))
-    for s in ("openmeteo_gfs", "nws_mos"):
+    for s in ("nws_official", "openmeteo_gfs", "nws_mos"):
         m = mae[s]
-        if m and not m[0] < m[3] < m[6]:
+        if len(m) > 5 and not m[0] < m[3] < m[5]:
             bad += 1
             print(f"IMPLAUSIBLE: {s} error does not grow with days ahead")
         if m and m[0] >= mae["climatology"][0]:

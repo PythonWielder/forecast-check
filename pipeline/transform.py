@@ -9,6 +9,7 @@ import json
 import os
 import shutil
 import sys
+import tempfile
 from datetime import date, datetime, timedelta, timezone
 from itertools import groupby
 from pathlib import Path
@@ -76,9 +77,9 @@ class Reader:
     def set_aside(self, key, error):
         self.quarantined.append(f"{key}: {type(error).__name__} {error}"[:200])
 
-    def rows(self, source, parser):
+    def rows(self, source, parser, product="*"):
         out = []
-        for raw in self.files(source):
+        for raw in self.files(source, product):
             try:
                 out += list(parser(raw, self.offsets[raw.city]))
             except Exception as e:
@@ -97,7 +98,7 @@ class Reader:
                 out += list(parse.openmeteo(raws, self.offsets[city]))
             except Exception as e:
                 self.set_aside(key or raws[0].key, e)
-        return out + self.official()
+        return out + self.rows("nws_official", parse.ndfd, "ndfd") + self.official()
 
     def official(self):
         grids, texts, out = {}, {}, []
@@ -458,7 +459,7 @@ def run(root, cities, now=None, rebuild=False):
         reader = Reader(root / "raw", cities, now, since)
         db = duckdb.connect()
         if os.environ.get("DUCKDB_MEMORY"):  # in Lambda: spill to disk rather than run out
-            db.execute(f"SET memory_limit = '{os.environ['DUCKDB_MEMORY']}'; SET temp_directory = '/tmp/duckdb'")
+            db.execute(f"SET memory_limit = '{os.environ['DUCKDB_MEMORY']}'; SET temp_directory = '{Path(tempfile.gettempdir()).as_posix()}/duckdb'")
         changed = curate(db, root, reader)
         build(db, cities)
         failed = failed_checks(db, None if rebuild else previous)

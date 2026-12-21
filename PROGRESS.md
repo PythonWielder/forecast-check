@@ -11,10 +11,11 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 - Publishing (2026-12-21): pushing to `main` publishes the site once the checks pass, through a role that can only write pages (`DeployRole` in `infra/site.yaml`). The repository variable `AWS_ROLE_ARN` holds its address. Jobs, results and infrastructure are still deployed by hand
 - The `project` cost allocation tag is on since 2026-12-21, so the project budget only counts spending from about then
 - Milestone 3 (2026-12-21): `agg_cube` in `pipeline/transform.py`, past forecasts for one day and the biggest misses on the Look back page (`web/src/day.ts`), and charts by city, month and rain chance on the Accuracy page (`web/src/more.ts`). The people-against-models chart is built and stays hidden until every day ahead has 100 matched cases
+- Milestone 4 (2026-12-21): official forecasts since March 2021 from NOAA's archive (`scripts/ndfd.py`), run on the owner's PC at no AWS cost. People beat both models at every day ahead. The independent check covers them
 
 ## Next
-1. Milestones 4 to 6.
-2. Trigger pause-all, shutdown and the remaining alarms for real. Pausing one job was tested for real.
+1. Milestones 5 and 6. The explorer must run in the visitor's browser: no new AWS services.
+2. Trigger pause-all, shutdown and the remaining alarms for real, only once the owner agrees: it takes the site offline. Pausing one job was tested for real.
 3. Compare the first real bill with `docs/COST.md`.
 
 ## Milestone 2 gate (2026-12-20)
@@ -39,6 +40,9 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 - The Free plan rejects custom response headers, so the Content Security Policy is a meta tag.
 - Lambda concurrency is 10 for the whole account, probably too low to reserve per function. That cap is the limit.
 - `make` is not on the build PC; every make target needs a Python equivalent.
+
+- Costs (owner, 2026-12-21): add no AWS service, scheduled job or alarm without asking. Read spending with `aws budgets describe-budgets`, which is free; Cost Explorer calls cost $0.01 each.
+- No monthly NDFD gap-fill job in AWS, for that reason. Missed days stay as gaps; `scripts/ndfd.py` can fill them from a PC. The seam check waits for 30 days in both copies.
 
 ## Known problems
 - README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.

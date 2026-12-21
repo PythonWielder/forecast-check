@@ -89,7 +89,7 @@ export async function accuracyPage() {
     if (people) byId("people").replaceChildren(
       h("figcaption", {}, h("strong", {}, people.title), h("span", { class: "small" }, "Average miss of the official forecast, which people edit, and of two computer forecasts. Lower is better.")),
       plot(people.data, people.title), table(people.data),
-      h("p", { class: "small" }, `Only cases all three forecast: the same city, date and days ahead, since ${people.since}.`));
+      h("p", { class: "small" }, `${people.cases} cases that all three forecast: the same city, date and days ahead, ${people.first} to ${people.last}. The official forecast is the copy in force at 7 AM Eastern standard time, from NOAA’s archive and, since December 2026, our own. NOAA’s copy at that hour reaches six days ahead. Forecasters had up to 12 hours newer information than MOS, while GFS had a head start of up to 12 hours on them.`));
     byId("more").replaceChildren(...moreCharts(charts, cells, variable(), city()));
     const data = scores(cells, variable(), city()).filter((d) => d.n >= 30);
     const used = cells.filter((c) => c.variable_key === variable() && (city() === "all" || c.city_key === city()));
@@ -103,7 +103,7 @@ export async function accuracyPage() {
     byId("by-lead").replaceChildren(
       h("figcaption", {}, h("strong", {}, title), h("span", { class: "small" }, "Lower is better. The gray lines are simple guesses that any useful forecast should beat.")),
       plot(data, title), table(data),
-      h("p", { class: "small" }, `${count.toLocaleString("en-US")} GFS forecasts from ${day(dates[0]!)} to ${day(ends.at(-1)!)}, each compared with every other line for the same city, date and days ahead. Highs cover 7 AM to 7 PM and lows 7 PM to 8 AM, standard time. The GFS model is raw computer output. MOS corrects that model with each airport’s own history. GFS has a head start here: its values were forecast exactly 24 hours before for each day ahead, while MOS was issued up to 19 hours earlier than that. Neither is the National Weather Service forecast, which joins once enough of them have been checked. Sources: Open-Meteo archive of NOAA’s GFS model, and MOS and airport reports from the Iowa Environmental Mesonet.`));
+      h("p", { class: "small" }, `${count.toLocaleString("en-US")} GFS forecasts from ${day(dates[0]!)} to ${day(ends.at(-1)!)}, each compared with every other line for the same city, date and days ahead. Highs cover 7 AM to 7 PM and lows 7 PM to 8 AM, standard time. The GFS model is raw computer output. MOS corrects that model with each airport’s own history. GFS has a head start here: its values were forecast exactly 24 hours before for each day ahead, while MOS was issued up to 19 hours earlier than that. Neither is the National Weather Service forecast${people ? ", which has its own chart below" : ""}. Sources: Open-Meteo archive of NOAA’s GFS model, and MOS and airport reports from the Iowa Environmental Mesonet.`));
   };
   const city = choice("city", "City", [["all", "All five cities"], ...CITIES], render);
   const variable = choice("variable", "Temperature", VARIABLES, render);

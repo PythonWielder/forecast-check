@@ -236,6 +236,23 @@ def official_row(raw, period, variable, target, lead, value):
     return "nws_official", raw.city, period, variable, target, lead, value, naive(raw.meta["issued_at"]), "issue_date", "live", raw.fetched, raw.key
 
 
+NDFD = {"maxt": ("day", "temp_max", -60, 130), "mint": ("night", "temp_min", -60, 130), "pop12": (None, "precip_prob", 0, 1)}
+
+
+def ndfd(raw, offset=None):
+    """The official forecast from NOAA's own archive, for days we have no copy of. Kelvin and percent, for 12 hours ending 00 or 12 UTC."""
+    for r in json.loads(raw.body):
+        end, (period, variable, low, high) = datetime.fromisoformat(r["end"]), NDFD[r["element"]]
+        half = {0: "day", 12: "night"}.get(end.hour)
+        if r["value"] is None or half is None or period not in (None, half):
+            continue
+        target = end.date() - timedelta(days=half == "day")
+        lead = (target - date.fromisoformat(r["day"])).days
+        value = r["value"] / 100 if variable == "precip_prob" else float(round(r["value"] * 9 / 5 - 459.67))  # whole degrees, stored as tenths of a kelvin
+        if lead in LEADS and low <= value <= high:
+            yield "nws_official", raw.city, half, variable, target, lead, value, datetime.fromisoformat(r["issued_at"]), "issue_date", "ndfd", raw.fetched, raw.key
+
+
 def detail(raw):
     """Every value in one saved gridpoint file: (city, issued, fetched, valid from, hours, variable, value, text, unit, raw key)."""
     for name, series in json.loads(raw.body)["properties"].items():

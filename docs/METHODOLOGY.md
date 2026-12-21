@@ -53,5 +53,18 @@ Days ahead is the target date minus the issue date.
 - `agg_cube.parquet` holds counts and sums for every combination of city, days ahead, month and year. `grouping_id` says which of those are rolled up: 8 for city, 4 for days ahead, 2 for month and 1 for year, added together. Always read one `grouping_id` at a time. A test compares all 16 levels with the results table.
 - **Warm or cold by month** scores each source on all of its own forecasts, 1 to 7 days ahead together. A source joins once it has all twelve months.
 - **Rain chances** are rounded to the nearest 10% and compared with how often it rained. A point needs 30 forecasts.
-- **People against models** uses only cases that the official forecast, MOS and GFS all forecast. It appears once every day ahead has 100 of them.
+- **People against models** uses only cases that the official forecast, MOS and GFS all forecast. A day ahead is shown once it has 100 of them.
 - **Biggest misses** lists each date once per city and source, at the lead that missed most.
+
+## Official forecasts from before December 2026
+
+Our own archive starts on December 20, 2026. Earlier official forecasts come from NOAA's National Digital Forecast Database (NDFD) archive.
+
+- **Same rule as ours:** the newest copy issued by 12:00 UTC, at most 18 hours old.
+- **Same point:** the grid point nearest each airport.
+- **Six days ahead, not seven.** At that hour NOAA's files do not reach day 7 yet. It stays blank.
+- **Whole degrees.** NOAA stores whole Fahrenheit degrees as tenths of a kelvin, so values are rounded back.
+- **Our own copy always wins** where both exist. `ingest_method` says which one was used.
+- **Three days are missing** because NOAA's files are cut short: May 21, 2021, January 31, 2022 and September 23, 2023.
+- **Not an even race.** Forecasters had up to 12 hours newer information than the MOS run, and GFS values were forecast up to 12 hours later than the official ones.
+- **Still to do:** compare the two copies once at least 30 days exist in both.

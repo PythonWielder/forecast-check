@@ -181,3 +181,17 @@ def test_a_changed_unit_is_refused(tmp_path):
     changed.body = changed.body.replace("degC", "degF")
     with pytest.raises(ValueError, match="unit"):
         list(parse.official([changed], [], -5, [date(2026, 12, 20)]))
+
+
+def test_noaas_archive_lands_on_the_right_day_and_lead(tmp_path):
+    def row(element, end, value, issued="2024-07-01T11:48:00"):
+        return {"day": "2024-07-01", "element": element, "issued_at": issued, "end": end, "key": "k", "value": value}
+    got = list(parse.ndfd(raw(tmp_path, "nws_official", [
+        row("maxt", "2024-07-02T00:00:00", 300.0),  # today's high: not a forecast for a later day
+        row("maxt", "2024-07-03T00:00:00", 305.4), row("mint", "2024-07-02T12:00:00", 288.7), row("pop12", "2024-07-03T00:00:00", 40.0), row("pop12", "2024-07-03T12:00:00", 5.0),
+        row("maxt", "2024-07-04T00:00:00", None), row("maxt", "2024-07-05T00:00:00", 9999.0), row("mint", "2024-07-05T00:00:00", 288.7),  # missing, a filler number, the wrong half of the day
+        row("mint", "2024-07-04T12:00:00", 290.0, "2024-06-30T22:50:00")], product="ndfd")))  # issued the evening before, still the standard copy for July 1
+    assert [(r[2], r[3], str(r[4]), r[5], r[6]) for r in got] == [
+        ("day", "temp_max", "2024-07-02", 1, 90.0), ("night", "temp_min", "2024-07-02", 1, 60.0), ("day", "precip_prob", "2024-07-02", 1, 0.4), ("night", "precip_prob", "2024-07-03", 2, 0.05),
+        ("night", "temp_min", "2024-07-04", 3, 62.0)]
+    assert {r[9] for r in got} == {"ndfd"}

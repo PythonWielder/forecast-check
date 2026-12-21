@@ -10,7 +10,7 @@ Checked with live requests on 2026-12-20.
 | Daily climate records | `ncei.noaa.gov/access/services/data/v1`, dataset `daily-summaries` | The newest record was 14 days old |
 | MOS | `mesonet.agron.iastate.edu/cgi-bin/request/mos.py`, models `GFS` and `MEX` | `n_x` is the high at 00 UTC and the low at 12 UTC; `p12` is the rain chance for the 12 hours ending then. Returns HTTP 429 to back-to-back requests, so we wait 6 seconds between them |
 | Airport reports | `mesonet.agron.iastate.edu/cgi-bin/request/asos.py`, with the raw `metar` | Station names drop the K. The remarks carry true six-hour highs (`1sTTT`) and lows (`2sTTT`) near 00, 06, 12 and 18 UTC |
-| NDFD archive | `s3://noaa-ndfd-pds/wmo/` | Files found from April 16, 2020. Not used yet |
+| NDFD archive | `s3://noaa-ndfd-pds/wmo/` | Files found from April 16, 2020. Used from March 17, 2021 by `scripts/ndfd.py`. The lower 48 states are `YGUZ`, `YHUZ` and `YDUZ`; `98` is days 1 to 3 and `97` days 4 to 7. The nearest grid points are within 3 km. Every other grid row is stored backwards |
 
 ## Open-Meteo coverage (Fort Wayne, one-day offset, UTC)
 

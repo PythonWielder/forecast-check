@@ -207,10 +207,10 @@ test("the other accuracy charts follow the choices, and headlines match the data
   await expect(page.locator("#more table").first().locator("tbody tr")).toHaveCount(12);
 });
 
-test("people against models stays hidden until every day ahead has 100 matched cases", async ({ page }) => {
+test("people against models stays hidden until days 1 to 5 have 100 matched cases", async ({ page }) => {
   const charts = JSON.parse(readFileSync("tests/fixtures/charts.json", "utf8"));
   const official = (n: number) => ["nws_official", "nws_mos", "openmeteo_gfs"].flatMap((source_key, i) => [1, 2, 3, 4, 5, 6, 7].map((lead_days) => {
-    const count = lead_days === 7 ? n : 200;
+    const count = lead_days === 5 ? n : lead_days === 7 ? 20 : 200;
     return { city_key: "fort-wayne", variable_key: "temp_max", source_key, lead_days, n: count, sum_error: 0, sum_abs_error: count * (2 + i * 0.5), sum_sq_error: 0, first_date: "2026-12-20", last_date: "2027-07-01" };
   }));
   for (const [n, shown] of [[0, false], [99, false], [100, true]] as const) {
@@ -221,6 +221,8 @@ test("people against models stays hidden until every day ahead has 100 matched c
     await expect(page.locator("#people")).toBeVisible({ visible: shown });
   }
   await expect(page.locator("#people")).toContainText("people beat the GFS model on the high by 1.0°");
+  await page.locator("#people summary").click();
+  await expect(page.locator("#people tbody tr").last().locator("td").first()).toHaveText("–"); // day 7 has only 20 cases
 });
 
 test("accuracy still works when the newer charts are missing", async ({ page }) => {

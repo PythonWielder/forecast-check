@@ -70,14 +70,15 @@ function byChance(charts: Charts, city: string) {
 
 export const moreCharts = (charts: Charts | null, cells: Cell[], variable: string, city: string) => {
   const what = variable === "temp_max" ? "high" : "low";
-  return [...(charts ? byMonth(charts, variable, city, what) : []), ...byCity(cells, variable, what), ...(charts ? byChance(charts, city) : [])];
+  return [...(charts ? byMonth(charts, variable, city, what) : []), ...byCity(charts?.official.some((c) => c.variable_key === variable && c.lead_days === 3 && c.n >= 100) ? charts.official : cells, variable, what), ...(charts ? byChance(charts, city) : [])];
 };
 
-/** People against models, once every day ahead has 100 cases all three forecast. Until then, nothing. */
+/** People against models, for each day ahead with 100 cases all three forecast. Nothing until days 1 to 5 have them. */
 export function peopleHeadline(charts: Charts | null, variable: string, city: string) {
-  const data = scores(charts?.official ?? [], variable, city), of = (k: string, lead: number) => data.find((d) => d.source === k && d.lead === lead);
-  if ([1, 2, 3, 4, 5, 6, 7].some((lead) => FORECASTS.some((k) => (of(k, lead)?.n ?? 0) < 100))) return null;
+  const all = scores(charts?.official ?? [], variable, city), data = all.filter((d) => all.filter((x) => x.lead === d.lead && x.n >= 100).length === 3), of = (k: string, lead: number) => data.find((d) => d.source === k && d.lead === lead);
+  if ([1, 2, 3, 4, 5].some((lead) => !of("nws_official", lead))) return null;
   const gap = of("openmeteo_gfs", 3)!.mae - of("nws_official", 3)!.mae, what = variable === "temp_max" ? "high" : "low", even = Math.abs(gap) < 0.05;
   const title = `Three days ahead, people ${even ? "match" : gap > 0 ? "beat" : "trail"} the GFS model on the ${what}${even ? "" : ` by ${Math.abs(gap).toFixed(1)}°`}`;
-  return { data, title, since: day(charts!.official.map((c) => c.first_date).sort()[0]!) };
+  const mine = charts!.official.filter((c) => c.variable_key === variable && c.source_key === "nws_official" && (city === "all" || c.city_key === city));
+  return { data, title, cases: count(add(data.filter((d) => d.source === "nws_official"), (d) => d.n)), first: day(mine.map((c) => c.first_date).sort()[0]!), last: day(mine.map((c) => c.last_date).sort().at(-1)!) };
 }

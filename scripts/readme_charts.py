@@ -9,6 +9,8 @@ from pathlib import Path
 
 import duckdb
 
+PURPLE = "#6b3fa0"
+
 out = Path(sys.argv[1])
 manifest = json.loads((out / "marts/v1/manifest.json").read_text())
 fact = (out / manifest["files"]["fact_verification.parquet"].lstrip("/")).as_posix()
@@ -65,6 +67,19 @@ def mae(source):
 line_chart("error-by-lead", "How far off is the high, by days ahead?", f"Average miss in °F, five cities, {dates}",
            [("Repeat the last day", mae("persistence"), GRAY), ("Long-term normal", mae("climatology"), GRAY), ("MOS (corrected)", mae("nws_mos"), ORANGE), ("GFS model", mae("openmeteo_gfs"), BLUE)],
            list(range(1, 8)), 0, 12, 2, "Days ahead")
+
+def matched(source):
+    # Only cases that the official forecast and both models all made
+    return [v for (v,) in query(f"""SELECT avg(abs_error) FILTER (source_key = '{source}') FROM
+        (FROM FACT WHERE variable_key = 'temp_max' AND period = 'day' AND source_key IN ('nws_official', 'nws_mos', 'openmeteo_gfs')
+         QUALIFY count(*) OVER (PARTITION BY city_key, target_date, lead_days) = 3) GROUP BY lead_days HAVING count(*) >= 300 ORDER BY lead_days""")]
+
+
+people = {s: matched(s) for s in ("nws_official", "nws_mos", "openmeteo_gfs")}
+line_chart("people-and-models", "Do people beat the models?", f"Average miss on the high in °F, five cities, {dates}",
+           [("GFS model", people["openmeteo_gfs"], BLUE), ("MOS (corrected)", people["nws_mos"], ORANGE), ("Weather Service", people["nws_official"], PURPLE)],
+           list(range(1, len(people["nws_official"]) + 1)), 0, 6, 2, "Days ahead")
+print("people", {s: [round(v, 2) for v in m] for s, m in people.items()})
 
 bias = query("SELECT avg(error) FILTER (variable_key = 'temp_max'), avg(error) FILTER (variable_key = 'temp_min') FROM FACT WHERE source_key = 'openmeteo_gfs' AND lead_days = 1 AND period = 'daily' GROUP BY month(target_date) ORDER BY month(target_date)")
 line_chart("bias-by-month", "Which way does the model lean?", f"Average error in °F one day ahead, GFS, {dates}. Below zero is too cold",

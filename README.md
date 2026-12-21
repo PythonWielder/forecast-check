@@ -31,7 +31,15 @@ Weather sites show you a forecast and forget it. This one keeps every official f
 
 ## What the data shows
 
-These are results for **GFS, NOAA's global computer model**, and **MOS, which corrects GFS with each airport's own history**. Neither is the National Weather Service forecast, which people edit. That comparison is coming.
+These are results for **GFS, NOAA's global computer model**, and **MOS, which corrects GFS with each airport's own history**. The **National Weather Service forecast**, which people edit, is compared with both.
+
+### People beat the models, every day out
+
+![Average miss on the high by days ahead. The Weather Service grows from 2.3 degrees at one day to 4.6 at six, below MOS and the GFS model, which grow from 2.9 to 5.3](docs/img/people-and-models.svg)
+
+One day ahead, the official forecast misses the high by 2.3°, against 2.9° for both computer forecasts. Six days ahead it's 4.6° against 5.3°. The lead holds for lows too, over about 10,000 matched cases for each day ahead.
+
+It isn't a perfectly even race. Forecasters had information up to 12 hours newer than MOS did. GFS had a [head start](docs/METHODOLOGY.md) of up to 12 hours on the forecasters, and still lost.
 
 ### 1. A week ahead, the model still beats a good guess, but by much less
 
@@ -256,7 +264,7 @@ pipeline/refresh.py      hourly job: archive and live forecast
 pipeline/collect.py      daily job: every other source, with catch-up
 pipeline/transform.py    raw files to results, with data checks
 pipeline/health.py       daily job: status page and emails
-scripts/                 backfill, independent check, publishing
+scripts/                 backfill, NOAA's forecast archive, independent check, publishing
 infra/                   cost breaker, hosting and jobs, as CloudFormation
 web/                     the site and its browser tests
 docs/                    sources, method and operations
@@ -268,9 +276,8 @@ Every push runs the Python tests, checks the infrastructure templates, and opens
 
 | | |
 |---|---|
-| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, every past forecast for any day since 2021, GFS and MOS accuracy by days ahead, city, month and rain chance, daily updates, pipeline status page, cost breaker |
-| 🔨 Next | Scoring the official forecast as its days are checked |
-| 🗓️ Planned | Humans against models, past official forecasts from NOAA's archive, a pivot explorer with SQL in the browser |
+| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, every past forecast for any day since 2021, people against models since 2021, accuracy by days ahead, city, month and rain chance, daily updates, pipeline status page, cost breaker |
+| 🔨 Next | A pivot explorer with SQL in the browser |
 
 Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_SPEC.md). More on [where the data comes from](docs/SOURCES.md).
 

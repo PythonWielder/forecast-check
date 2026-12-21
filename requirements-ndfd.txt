@@ -1,0 +1,3 @@
+# Only for scripts/ndfd.py, which nothing in production runs
+eccodes==2.51.0
+PyYAML==6.0.5
