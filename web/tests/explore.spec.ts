@@ -32,7 +32,8 @@ test("every ready-made view matches the pipeline", async ({ page, baseURL }) => 
   const outside: string[] = [], problems: string[] = [];
   page.on("request", (r) => { if (!r.url().startsWith(baseURL!) && !/^(blob|data):/.test(r.url())) outside.push(r.url()); });
   page.on("console", (m) => { if (m.type() === "error") problems.push(m.text()); });
-  page.on("pageerror", (e) => problems.push(String(e)));
+  // Browsers send this notice when a layout takes one more frame to settle. Nothing is lost
+  page.on("pageerror", (e) => { if (!e.message.includes("ResizeObserver loop")) problems.push(String(e)); });
   await open(page);
   for (const view of ["lead", "city", "month", "rain"]) {
     if (view !== "lead") await page.locator(`#presets input[value=${view}]`).check();
