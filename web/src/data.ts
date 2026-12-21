@@ -56,6 +56,7 @@ export async function loadTracks() {
 export interface Observed { start: string; high: (number | null)[]; low: (number | null)[]; rain: (number | null)[]; snow: (number | null)[] }
 let files: Promise<Manifest> | undefined;
 const manifest = () => (files ??= json<Manifest>("/marts/v1/manifest.json"));
+export const loadManifest = manifest;
 export const fileUrl = async (name: string) => (await manifest()).files[name];
 const loaded = new Map<string, Promise<unknown>>();
 /** Moving from day to day stays in the same file, so keep it. */

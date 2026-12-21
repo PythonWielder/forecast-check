@@ -1,4 +1,4 @@
-import { Pipeline, SOURCE_NAMES, loadPipeline } from "./data";
+import { Pipeline, SOURCE_NAMES, loadLive, loadManifest, loadPipeline } from "./data";
 import { byId, h, showAge } from "./dom";
 
 const MARKS = { good: "✓", partial: "!", missed: "×" } as const;
@@ -8,7 +8,7 @@ const ago = (hours: number) => hours < 1 ? "under an hour" : hours < 48 ? `${Mat
 
 /** The daily jobs have until the next day's run; the hourly one has three hours. */
 function late(p: Pipeline) {
-  return p.parts.filter((x) => (Date.parse(p.generated_at) - Date.parse(x.last_good)) / 3.6e6 > (x.name.includes("hourly") ? 3 : 26));
+  return p.parts.filter((x) => (Date.now() - Date.parse(x.last_good)) / 3.6e6 > (x.name.includes("hourly") ? 3 : 26));
 }
 
 function table(label: string, head: string[], rows: string[][]) {
@@ -17,8 +17,23 @@ function table(label: string, head: string[], rows: string[][]) {
     h("tbody", {}, ...rows.map(([first, ...rest]) => h("tr", {}, h("th", { scope: "row" }, first!), ...rest.map((t) => h("td", {}, t)))))));
 }
 
+/** The status file is written once a day. The hourly forecast and the results carry newer times of their own, so read those too. */
+async function latest() {
+  const [p, live, build] = await Promise.all([loadPipeline(), loadLive().catch(() => null), loadManifest().catch(() => null)]);
+  const newest = (name: string, at: string | undefined) => {
+    const part = p.parts.find((x) => x.name.includes(name));
+    if (part && at && Date.parse(at) > Date.parse(part.last_good)) part.last_good = at;
+  };
+  // The hourly part is only as good as its oldest city
+  const updated = Object.values(live?.cities ?? {}).map((c) => c.forecast?.updated_at);
+  if (updated.length && updated.every((t) => t)) newest("hourly", updated.sort()[0]);
+  newest("daily update", build?.built_at);
+  if (build) [p.sources, p.results_at] = [build.sources, build.built_at];
+  return p;
+}
+
 export async function pipelinePage() {
-  const p = await loadPipeline(), behind = late(p);
+  const p = await latest(), behind = late(p);
   const hours = (iso: string) => (Date.now() - Date.parse(iso)) / 3.6e6;
   byId("takeaway").textContent = behind.length === 0 ? "Every part of the pipeline is working" : behind.length === 1 ? `${behind[0]!.name} is behind` : `${behind.length} parts of the pipeline are behind`;
   showAge(p.generated_at, 30, "This status");
@@ -41,7 +56,6 @@ export async function pipelinePage() {
     h("ol", { class: "calendar" }, ...squares), note,
     h("h2", {}, "Results by source"),
     table("Results by source", ["Source", "Rows", "Days covered"], Object.entries(p.sources).map(([k, s]) => [SOURCE_NAMES[k] ?? k, s.rows.toLocaleString("en-US"), `${day(s.first_date)} to ${day(s.last_date)}`])),
-    ...("nws_official" in p.sources ? [] : [h("p", { class: "small" }, "The official forecast joins once the first days after launch can be checked against what happened.")]),
     h("h2", {}, "Data checks"),
     h("p", { class: "small" }, `Run on every update. If one fails, nothing new is published and the last good results stay up.${p.results_at ? ` Last passed ${ago(hours(p.results_at))} ago.` : ""}`),
     h("ul", { class: "checks" }, ...Object.keys(p.checks).map((c) => h("li", {}, c))),

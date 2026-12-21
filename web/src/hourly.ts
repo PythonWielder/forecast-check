@@ -2,6 +2,7 @@ import type { CityNow, Hourly, Period } from "./data";
 import { byId, h, s, when } from "./dom";
 
 type Values = (number | null)[];
+type Amount = "water_in" | "snow_in" | "ice_in";
 interface Line { label: string; values: Values; unit: string }
 
 const HOUR = 3.6e6;
@@ -36,6 +37,12 @@ export function showHourly(city: CityNow, pairs: [string, { day?: Period; night?
   const temp = cut("temp_f"), feels = cut("feels_f"), wind = cut("wind_mph"), gust = cut("gust_mph"), from_ = cut("wind_from_deg");
   const humidity = cut("humidity"), clouds = cut("clouds"), chance = cut("rain_chance");
 
+  // The day and the night apart: a dry day can come before a wet night
+  const chances = (pair: { day?: Period; night?: Period } | undefined, hourly: Values) => {
+    const both = ([["by day", pair?.day], ["at night", pair?.night]] as const).filter(([, p]) => p?.rain_chance != null).map(([label, p]) => `${p!.rain_chance}% ${label}`);
+    return both.join(", ") || peak(hourly, "%");
+  };
+
   // Summaries
   const card = (name: string, date: string) => {
     const mine = (v: Values) => v.filter((_, i) => dateOf(times[i]!) === date);
@@ -47,7 +54,7 @@ export function showHourly(city: CityNow, pairs: [string, { day?: Period; night?
       h("div", { class: "pair" }, big("High", pair?.day), big("Low at night", pair?.night)),
       h("p", {}, pair?.day?.short ?? pair?.night?.short ?? ""),
       h("dl", {},
-        ...fact("Feels like", range(mine(feels), "°")), ...fact("Rain or snow chance", peak(mine(chance), "%")),
+        ...fact("Feels like", range(mine(feels), "°")), ...fact("Rain or snow", chances(pair, mine(chance))),
         ...fact("Wind", `up to ${peak(mine(wind), " mph")}`), ...fact("Gusts", `up to ${peak(mine(gust), " mph")}`),
         ...fact("Humidity", range(mine(humidity), "%"))));
   };
@@ -117,11 +124,10 @@ export function showHourly(city: CityNow, pairs: [string, { day?: Period; night?
   }
 
   const first = times[0]!, last = times.at(-1)! + HOUR;
-  const inView = (key: "water_in" | "snow_in" | "ice_in") => data[key]
-    .map((a) => ({ from: Date.parse(a.start), to: Date.parse(a.start) + a.hours * HOUR, amount: a.amount }))
-    .filter((a) => a.amount > 0 && a.to > first && a.from < last);
+  const blocks = (key: Amount) => data[key].map((a) => ({ from: Date.parse(a.start), to: Date.parse(a.start) + a.hours * HOUR, amount: a.amount }));
+  const inView = (key: Amount) => blocks(key).filter((a) => a.amount > 0 && a.to > first && a.from < last);
 
-  function amounts(title: string, key: "water_in" | "snow_in" | "ice_in", step: number) {
+  function amounts(title: string, key: Amount, step: number) {
     const bars = inView(key);
     if (!bars.length) return null;
     const high = Math.ceil(Math.max(...bars.map((b) => b.amount)) / step) * step;
@@ -142,8 +148,20 @@ export function showHourly(city: CityNow, pairs: [string, { day?: Period; night?
   const falling = [
     amounts("Rain and melted snow", "water_in", 0.1), amounts("Snow", "snow_in", 1), amounts("Ice", "ice_in", 0.1),
   ].filter((f): f is HTMLElement => f !== null);
-  const dry = [["water_in", "rain"], ["snow_in", "snow"], ["ice_in", "ice"]].filter(([k]) => !inView(k as "water_in").length).map(([, n]) => n!);
-  const list = dry.length > 1 ? `${dry.slice(0, -1).join(", ")}${dry.length > 2 ? "," : ""} or ${dry.at(-1)}` : dry[0];
+  // The charts stop at midnight, but tomorrow night runs on until morning. Anything said about that night has to cover all of it
+  const night = pairs.find(([d]) => d === tomorrow)?.[1].night, until = Math.max(last, night ? Date.parse(night.end) : 0), through = night ? "tomorrow night" : "tomorrow";
+  const dry: string[] = [], unknown: string[] = [], later: string[] = [];
+  for (const [key, name] of [["water_in", "rain"], ["snow_in", "snow"], ["ice_in", "ice"]] as [Amount, string][]) {
+    const all = blocks(key).sort((a, b) => a.from - b.from), wet = all.filter((a) => a.amount > 0 && a.to > first && a.from < until);
+    const known = all.reduce((t, a) => (a.from <= t ? Math.max(t, a.to) : t), first) >= until; // no gap from now to the end
+    if (!wet.length) (known ? dry : unknown).push(name);
+    else if (!inView(key).length) {
+      const total = +wet.reduce((t, a) => t + a.amount, 0).toFixed(2), to = wet.at(-1)!.to, end = `${local(to, { hour: "numeric" })} ${local(to, { weekday: "long" })}`;
+      later.push(`After midnight tomorrow night: about ${total}″ of ${key === "water_in" ? "rain or melted snow" : name} by ${end}.`);
+    }
+  }
+  const list = (names: string[]) => (names.length > 1 ? `${names.slice(0, -1).join(", ")}${names.length > 2 ? "," : ""} or ${names.at(-1)}` : names[0]);
+  const notes = [...later, ...(dry.length ? [`No measurable ${list(dry)} in the forecast through ${through}.`] : []), ...(unknown.length ? [`The forecast does not give amounts of ${list(unknown)} all the way through ${through} yet.`] : [])];
 
   const rows = times.map((t, i) => h("tr", {}, h("th", { scope: "row" }, local(t, { weekday: "short", hour: "numeric" })),
     ...([[temp, "°"], [feels, "°"], [chance, "%"], [wind, ""], [gust, ""], [humidity, "%"], [clouds, "%"]] as [Values, string][]).map(([v, u]) => h("td", {}, v[i] == null ? "–" : `${v[i]}${u}`))));
@@ -157,7 +175,7 @@ export function showHourly(city: CityNow, pairs: [string, { day?: Period; night?
       ...falling,
       lines("Wind", [{ label: "Wind", values: wind, unit: " mph" }, { label: "Gusts", values: gust, unit: " mph" }], { low: 0, step: 10 }, (i) => ((wind[i] ?? 0) > 0 ? from(from_[i]) : "")),
       lines("Humidity and clouds", [{ label: "Humidity", values: humidity, unit: "%" }, { label: "Cloud cover", values: clouds, unit: "%" }], { low: 0, high: 100, step: 25 })),
-    ...(dry.length ? [h("p", { class: "dry" }, `No measurable ${list} in the forecast through tomorrow night.`)] : []),
+    ...(notes.length ? [h("p", { class: "dry" }, notes.join(" "))] : []),
     h("details", {}, h("summary", {}, "Show as a table"), h("div", { class: "scroll", tabindex: "0", role: "region", "aria-label": "Hourly forecast" }, h("table", {},
       h("thead", {}, h("tr", {}, ...["Hour", "Temp", "Feels like", "Rain or snow", "Wind (mph)", "Gusts (mph)", "Humidity", "Clouds"].map((c) => h("th", { scope: "col" }, c)))), h("tbody", {}, ...rows)))));
   select(0);

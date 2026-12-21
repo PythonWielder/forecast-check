@@ -81,8 +81,9 @@ line_chart("people-and-models", "Do people beat the models?", f"Average miss on 
            list(range(1, len(people["nws_official"]) + 1)), 0, 6, 2, "Days ahead")
 print("people", {s: [round(v, 2) for v in m] for s, m in people.items()})
 
-bias = query("SELECT avg(error) FILTER (variable_key = 'temp_max'), avg(error) FILTER (variable_key = 'temp_min') FROM FACT WHERE source_key = 'openmeteo_gfs' AND lead_days = 1 AND period = 'daily' GROUP BY month(target_date) ORDER BY month(target_date)")
-line_chart("bias-by-month", "Which way does the model lean?", f"Average error in °F one day ahead, GFS, {dates}. Below zero is too cold",
+# As on the Accuracy page: highs by day, lows by night, 1 to 7 days ahead together
+bias = query("SELECT avg(error) FILTER (variable_key = 'temp_max'), avg(error) FILTER (variable_key = 'temp_min') FROM FACT WHERE source_key = 'openmeteo_gfs' AND period = CASE variable_key WHEN 'temp_max' THEN 'day' WHEN 'temp_min' THEN 'night' END GROUP BY month(target_date) ORDER BY month(target_date)")
+line_chart("bias-by-month", "Which way does the model lean?", f"Average error in °F, 1 to 7 days ahead, GFS, {dates}. Below zero is too cold",
            [("Lows", [b for _, b in bias], ORANGE), ("Highs", [a for a, _ in bias], BLUE)],
            "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), -4, 4, 2, "Month")
 
@@ -99,10 +100,13 @@ def bars(name, title, note, rows, unit, top):
 
 names = {"fort-wayne": "Fort Wayne", "south-bend": "South Bend", "indianapolis": "Indianapolis", "lafayette": "Lafayette", "evansville": "Evansville"}
 bars("error-by-city", "Which city is hardest to forecast?", f"Average miss on the high three days ahead, GFS, {dates}",
-     [(names[c], v) for c, v in query("SELECT city_key, avg(abs_error) FROM FACT WHERE source_key = 'openmeteo_gfs' AND variable_key = 'temp_max' AND period = 'daily' AND lead_days = 3 GROUP BY 1 ORDER BY 2 DESC")], "°", 5)
+     [(names[c], v) for c, v in query("""SELECT city_key, avg(abs_error) FILTER (source_key = 'openmeteo_gfs') FROM
+         (FROM FACT WHERE variable_key = 'temp_max' AND period = 'day' AND lead_days = 3 AND source_key IN ('nws_official', 'nws_mos', 'openmeteo_gfs')
+          QUALIFY count(*) OVER (PARTITION BY city_key, target_date) = 3) GROUP BY 1 ORDER BY 2 DESC""")], "°", 5)
 rain_from = query("SELECT min(target_date) FROM FACT WHERE source_key = 'openmeteo_gfs' AND variable_key = 'precip_event'")[0][0]
 bars("rain-when-forecast", "When the model calls for rain, does it rain?", f"Share of predicted wet days that were wet, GFS, {rain_from:%b %Y} to {last:%b %Y}",
      [(f"{d} day{'s' if d > 1 else ''} ahead", 100 * v) for d, v in query("SELECT lead_days, avg(observed_value) FROM FACT WHERE source_key = 'openmeteo_gfs' AND variable_key = 'precip_event' AND period = 'daily' AND forecast_value = 1 GROUP BY 1 ORDER BY 1")], "%", 100)
 print(query("SELECT source_key, period = 'daily' AS daily, count(*) FROM FACT GROUP BY ALL ORDER BY ALL"))
+print("cities", query("SELECT city_key, round(avg(abs_error) FILTER (source_key = 'openmeteo_gfs'), 2) FROM (FROM FACT WHERE variable_key = 'temp_max' AND period = 'day' AND lead_days = 3 AND source_key IN ('nws_official', 'nws_mos', 'openmeteo_gfs') QUALIFY count(*) OVER (PARTITION BY city_key, target_date) = 3) GROUP BY 1 ORDER BY 2 DESC"))
 print("bias", [(round(a, 1), round(b, 1)) for a, b in bias])
 print({s: [round(v, 2) for v in mae(s)] for s in ("openmeteo_gfs", "nws_mos", "climatology", "persistence")})

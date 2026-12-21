@@ -97,6 +97,23 @@ test("a snowstorm gets its own chart, and missing hours stay missing", async ({ 
   await page.screenshot({ path: `test-results/${info.project.name}-storm.png`, fullPage: true });
 });
 
+test("a dry day before a wet night is never called dry", async ({ page }) => {
+  const wet = structuredClone(live), city = wet.cities["fort-wayne"], hourly = city.hourly;
+  const night = city.forecast.periods.find((p: { name: string }) => p.name === "Monday Night");
+  night.rain_chance = 98;
+  // Rain only after midnight, once the charts have ended: 1 to 7 AM Eastern
+  hourly.water_in = hourly.water_in.map((a: { start: string }) => ({ ...a, amount: a.start.startsWith("2026-12-22T06") ? 0.2 : 0 }));
+  await page.route("**/live/current.json", (r) => r.fulfill({ json: wet }));
+  await page.goto("/");
+  await expect(page.locator(".dry")).toHaveText("After midnight tomorrow night: about 0.2″ of rain or melted snow by 7 AM Tuesday. No measurable snow or ice in the forecast through tomorrow night.");
+  await expect(page.locator(".card", { hasText: "Tomorrow" })).toContainText("1% by day, 98% at night");
+
+  // The same night with its amounts missing: unknown is not zero
+  hourly.water_in = hourly.water_in.filter((a: { start: string }) => a.start < "2026-12-22T06");
+  await page.reload();
+  await expect(page.locator(".dry")).toHaveText("No measurable snow or ice in the forecast through tomorrow night. The forecast does not give amounts of rain all the way through tomorrow night yet.");
+});
+
 test("the daily forecast still shows when hourly data is missing", async ({ page }) => {
   const bare = structuredClone(live);
   delete bare.cities["fort-wayne"].hourly;
@@ -157,6 +174,26 @@ test("the pipeline page explains each day", async ({ page }) => {
   await page.locator(".day.missed").focus();
   await expect(page.locator("#day-note")).toContainText("missed. No run.");
   await expect(page.getByText("41 good, 3 partial and 1 missed")).toBeVisible();
+});
+
+test("the pipeline page follows the hourly job and the newest results", async ({ page }) => {
+  // Status written this morning; the forecast has been refreshed every hour since
+  const fresh = structuredClone(live);
+  for (const c of Object.values<any>(fresh.cities)) c.forecast.updated_at = after(19).toISOString();
+  await page.route("**/live/current.json", (r) => r.fulfill({ json: fresh }));
+  await page.clock.setFixedTime(after(19.5));
+  await page.goto("/pipeline/");
+  const hourly = page.locator("tr", { hasText: "The hourly official forecast" });
+  await expect(hourly).toContainText("under an hour ago");
+  await expect(page.locator("h1")).toHaveText("Every part of the pipeline is working");
+  await expect(page.locator("tr", { hasText: "National Weather Service" })).toContainText("248,659");
+  await expect(page.locator("#status")).not.toContainText("joins once");
+
+  // One city stuck since this morning is enough to say so
+  fresh.cities.evansville.forecast.updated_at = after(1).toISOString();
+  await page.reload();
+  await expect(hourly).toContainText("18 hours ago");
+  await expect(page.locator("h1")).toHaveText("The hourly official forecast is behind");
 });
 
 test("the pipeline page cannot look healthy when it is not", async ({ page }) => {

@@ -12,7 +12,7 @@ createServer(async (req, res) => {
   const file = path.endsWith("/") ? path + "index.html" : path;
   try {
     let body = path === "/marts/v1/manifest.json"
-      ? JSON.stringify({ built_at: new Date().toISOString(), sources: { openmeteo_gfs: range, nws_mos: range }, files: { "explore.parquet": "/marts/v1/explore.parquet", "charts.json": "/marts/v1/charts.json", "misses.json": "/marts/v1/misses.json", "accuracy.json": "/marts/v1/accuracy.json", "track.json": "/marts/v1/track.json", ...Object.fromEntries(["fort-wayne", "south-bend", "indianapolis", "lafayette", "evansville"].flatMap((c) => [[`observed_${c}.json`, "/marts/v1/observed.json"], ...[2022, 2026].map((y) => [`days_${c}_${y}.json`, `/marts/v1/days_${y}.json`])])) } })
+      ? JSON.stringify({ built_at: new Date().toISOString(), sources: { openmeteo_gfs: range, nws_mos: range, nws_official: { ...range, rows: 248659 } }, files: { "explore.parquet": "/marts/v1/explore.parquet", "charts.json": "/marts/v1/charts.json", "misses.json": "/marts/v1/misses.json", "accuracy.json": "/marts/v1/accuracy.json", "track.json": "/marts/v1/track.json", ...Object.fromEntries(["fort-wayne", "south-bend", "indianapolis", "lafayette", "evansville"].flatMap((c) => [[`observed_${c}.json`, "/marts/v1/observed.json"], ...[2022, 2026].map((y) => [`days_${c}_${y}.json`, `/marts/v1/days_${y}.json`])])) } })
       : await readFile(data[path] ? join(path.endsWith("explore.parquet") ? fixtures : "tests/fixtures", data[path]) : join("dist", file));
     // As on S3, files in packed/ are stored compressed. Some browsers only accept that over HTTPS
     const packed = path.startsWith("/assets/packed/"), accepts = /\bbr\b/.test(req.headers["accept-encoding"] ?? "");

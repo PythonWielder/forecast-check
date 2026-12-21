@@ -56,13 +56,13 @@ MOS helps most two to four days out, by 0.2° to 0.3°. GFS has [a head start](d
 
 ### 2. It runs too cold in spring
 
-![Average error by month. Highs are 2.9 degrees too cold in April and close to right in August. Lows are up to 2.3 degrees too warm in November](docs/img/bias-by-month.svg)
+![Average error by month. Highs are 3.7 degrees too cold in April and close to right in August. Lows are up to 3.0 degrees too warm in November](docs/img/bias-by-month.svg)
 
-In April, highs come in 2.9° too cold on average. In August the lean nearly disappears. Part of the gap comes from [reading hourly values](docs/METHODOLOGY.md), which can miss the true peak.
+In April, highs come in 3.7° too cold on average, counting forecasts from one to seven days ahead. In August the lean nearly disappears. Part of the gap comes from [reading hourly values](docs/METHODOLOGY.md), which can miss the true peak.
 
 ### 3. Indianapolis is the easiest city, Lafayette the hardest
 
-![Average miss three days ahead: Lafayette 4.0, South Bend 4.0, Evansville 3.9, Fort Wayne 3.5, Indianapolis 3.3 degrees](docs/img/error-by-city.svg)
+![Average miss three days ahead: Lafayette 4.0, South Bend 4.0, Evansville 3.9, Fort Wayne 3.6, Indianapolis 3.4 degrees](docs/img/error-by-city.svg)
 
 ### 4. A rain forecast a week out is roughly a coin flip
 
@@ -70,7 +70,7 @@ In April, highs come in 2.9° too cold on average. In August the lean nearly dis
 
 When the model calls for rain tomorrow, it rains 76% of the time. Seven days out, 46%. Rain means at least 0.01 inch, and rain forecasts start in January 2024.
 
-<sub>Charts drawn December 20, 2026; the dates are on each one. The first covers 7 AM to 7 PM, the others NOAA's midnight-to-midnight day. Redraw them with `python scripts/readme_charts.py data`.</sub>
+<sub>Charts drawn December 21, 2026; the dates are on each one. Highs cover 7 AM to 7 PM and lows 7 PM to 8 AM, as on the [Accuracy page](https://weather.sharlay.com/accuracy/). The rain chart uses NOAA's midnight-to-midnight day. Redraw them with `python scripts/readme_charts.py data`.</sub>
 
 ## Architecture
 
