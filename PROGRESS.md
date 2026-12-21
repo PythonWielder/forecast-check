@@ -17,8 +17,9 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 
 ## Next
 1. Look at Explore on a real iPhone or Mac.
-2. Trigger pause-all, shutdown and the remaining alarms for real, only once the owner agrees: it takes the site offline. Pausing one job was tested for real.
-3. Compare the first real bill with `docs/COST.md`.
+2. Compare the first real bill with `docs/COST.md`.
+
+Decided 2026-12-21: the owner chose to skip the live test of pause-all, shutdown and the remaining alarms, because it takes the site offline. Pausing one job was tested for real. Do not run the rest without asking.
 
 ## Milestone 2 gate (2026-12-20)
 Passed. On a temporary 20-minute schedule, the collector and the transform each succeeded on every scheduled run, at least five in a row, with every source and city. The daily schedules are back.

@@ -6,6 +6,7 @@
 
 [![Data last updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fweather.sharlay.com%2Fmarts%2Fv1%2Fmanifest.json&query=%24.built_at&label=data%20updated&color=257de0)](https://weather.sharlay.com/pipeline/)
 [![Check](https://github.com/PythonWielder/forecast-check/actions/workflows/check.yml/badge.svg)](https://github.com/PythonWielder/forecast-check/actions/workflows/check.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-257de0)](LICENSE)
 
 ### [▶ See it live at weather.sharlay.com](https://weather.sharlay.com)
 
@@ -232,7 +233,7 @@ flowchart LR
     class all high
 ```
 
-Website traffic is on CloudFront's Free flat-rate plan, which has no overage charges. Pausing a single job was tested against the real system: it stopped within 5 seconds of the alarm.
+Website traffic is on CloudFront's Free flat-rate plan, which has no overage charges. Pausing a single job was tested against the real system: it stopped within 5 seconds of the alarm. The two larger shutdowns have not been triggered for real, because the last one takes the site offline.
 
 ## Decisions and trade-offs
 
@@ -300,6 +301,7 @@ Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_
 
 Made in Fort Wayne, Indiana, by [Dan Sharlay](https://dan.sharlay.com) with [Claude Code](https://claude.com/claude-code).<br>
 Forecasts and records: National Weather Service and NOAA. Past model forecasts: [Open-Meteo.com](https://open-meteo.com/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), summarized here.<br>
+Code: [MIT License](LICENSE). Data and bundled libraries keep [their own terms](docs/SOURCES.md).<br>
 Not affiliated with or endorsed by NOAA or the National Weather Service. For warnings, use [weather.gov](https://www.weather.gov).
 
 </div>
