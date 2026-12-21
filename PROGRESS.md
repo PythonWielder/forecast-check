@@ -44,6 +44,8 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 - Costs (owner, 2026-12-21): add no AWS service, scheduled job or alarm without asking. Read spending with `aws budgets describe-budgets`, which is free; Cost Explorer calls cost $0.01 each.
 - No monthly NDFD gap-fill job in AWS, for that reason. Missed days stay as gaps; `scripts/ndfd.py` can fill them from a PC. The seam check waits for 30 days in both copies.
 
+- The transform has 512 MB of disk in Lambda, shared with its input files. After any change that adds rows, run it once in AWS straight away. On 2026-12-21 five more years of forecasts broke it until file names were stored once.
+
 ## Known problems
 - README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.
 - The airport data has 22 values dropped because they disagree with NOAA's record. They are real gaps, not errors to fix.

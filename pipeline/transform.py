@@ -169,9 +169,12 @@ def curate(db, root, reader):
 
 
 FACT_SQL = """
+-- File names are long and repeat on millions of rows, so keep each once. Without this the job runs out of disk in Lambda
+CREATE TYPE file_name AS ENUM (SELECT DISTINCT raw_key FROM (SELECT raw_key FROM forecast UNION ALL SELECT raw_key FROM observation) WHERE raw_key IS NOT NULL ORDER BY raw_key);
+
 CREATE TABLE observed AS
     SELECT city_key, obs_date, period, CASE variable_key WHEN 'precip' THEN 'precip_event' ELSE variable_key END AS variable_key,
-           CASE variable_key WHEN 'precip' THEN (value >= 0.01)::DOUBLE ELSE value END AS value, raw_key
+           CASE variable_key WHEN 'precip' THEN (value >= 0.01)::DOUBLE ELSE value END AS value, raw_key::file_name AS raw_key
     FROM observation o WHERE value IS NOT NULL AND variable_key <> 'snow'
     -- Airport values must fit NOAA's official record once it arrives: no daytime high above that day's, no overnight low below both days'
     AND NOT EXISTS (FROM observation n WHERE n.city_key = o.city_key AND n.period = 'daily' AND n.obs_date = o.obs_date
@@ -215,7 +218,7 @@ CREATE TABLE normal AS
 
 CREATE TABLE candidate AS
     -- One official history: our own copy first, the NDFD archive only where we have none. Nothing else ever fills a gap
-    SELECT source_key, city_key, period, variable_key, target_date, lead_days, value, issued_at_utc, lead_method, ingest_method, raw_key
+    SELECT source_key, city_key, period, variable_key, target_date, lead_days, value, issued_at_utc, lead_method, ingest_method, raw_key::file_name AS raw_key
     FROM forecast
     QUALIFY row_number() OVER (PARTITION BY source_key, city_key, period, variable_key, target_date, lead_days
                                ORDER BY CASE ingest_method WHEN 'live' THEN 0 ELSE 1 END) = 1
@@ -228,6 +231,8 @@ CREATE TABLE candidate AS
     SELECT 'climatology', n.city_key, n.period, CASE n.variable_key WHEN 'precip_event' THEN 'precip_prob' ELSE n.variable_key END,
            n.obs_date, l.lead, n.value, NULL, 'issue_date', 'computed', t.raw_key
     FROM normal n JOIN target t USING (city_key, obs_date, period, variable_key) CROSS JOIN range(1, 8) AS l(lead);
+
+DROP TABLE forecast;  -- candidate holds what is needed from here on
 
 CREATE TABLE fact_verification AS
     SELECT f.source_key, f.city_key, f.variable_key, f.target_date, f.lead_days::INT AS lead_days, f.period,

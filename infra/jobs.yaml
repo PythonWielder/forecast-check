@@ -164,7 +164,7 @@ Resources:
       MemorySize: 1792
       Role: !GetAtt TransformRole.Arn
       Environment:
-        Variables: { RAW_BUCKET: !Ref RawBucket, DATA_BUCKET: !Ref DataBucket, HOME: /tmp, DUCKDB_MEMORY: 450MB }
+        Variables: { RAW_BUCKET: !Ref RawBucket, DATA_BUCKET: !Ref DataBucket, HOME: /tmp, DUCKDB_MEMORY: 600MB }
 
   TransformRetries:
     Type: AWS::Lambda::EventInvokeConfig
