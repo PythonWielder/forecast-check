@@ -1,5 +1,6 @@
 import { CITIES, Score, SOURCE_NAMES, loadAccuracy, scores } from "./data";
 import { byId, choice, h, s, showAge } from "./dom";
+import { moreCharts, peopleHeadline } from "./more";
 
 const VARIABLES: [string, string][] = [["temp_max", "High"], ["temp_min", "Low"]];
 const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric", year: "numeric" });
@@ -81,8 +82,15 @@ function table(data: Score[]) {
 }
 
 export async function accuracyPage() {
-  const { builtAt, cells } = await loadAccuracy();
+  const { builtAt, cells, charts } = await loadAccuracy();
   const render = () => {
+    const people = peopleHeadline(charts, variable(), city());
+    byId("people").hidden = !people;
+    if (people) byId("people").replaceChildren(
+      h("figcaption", {}, h("strong", {}, people.title), h("span", { class: "small" }, "Average miss of the official forecast, which people edit, and of two computer forecasts. Lower is better.")),
+      plot(people.data, people.title), table(people.data),
+      h("p", { class: "small" }, `Only cases all three forecast: the same city, date and days ahead, since ${people.since}.`));
+    byId("more").replaceChildren(...moreCharts(charts, cells, variable(), city()));
     const data = scores(cells, variable(), city()).filter((d) => d.n >= 30);
     const used = cells.filter((c) => c.variable_key === variable() && (city() === "all" || c.city_key === city()));
     const place = city() === "all" ? "Across five Indiana cities" : `In ${CITIES.find(([k]) => k === city())![1]}`;

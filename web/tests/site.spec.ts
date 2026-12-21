@@ -10,17 +10,17 @@ test.beforeEach(async ({ page }) => {
   await page.clock.setFixedTime(after(1));
 });
 
-for (const path of ["/", "/history/", "/accuracy/", "/pipeline/"]) {
+for (const path of ["/", "/history/", "/history/?view=day&date=2022-12-23", "/accuracy/", "/pipeline/"]) {
   test(`${path} is accessible and fits the screen`, async ({ page }, info) => {
     const blocked: string[] = [];
     page.on("console", (m) => { if (m.type() === "error") blocked.push(m.text()); });
     await page.goto(path);
-    await expect(page.locator(path === "/" ? "#headline a" : path === "/history/" ? "#weeks figure >> nth=2" : path === "/pipeline/" ? ".calendar" : "#by-lead svg[role=img]")).toBeVisible();
+    await expect(page.locator(path === "/" ? "#headline a" : path === "/history/" ? "#weeks figure >> nth=2" : path.startsWith("/history/") ? ".misses >> nth=1" : path === "/pipeline/" ? ".calendar" : "#by-lead svg[role=img]")).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     expect(blocked).toEqual([]);
     expect((await new AxeBuilder({ page }).analyze()).violations.map((v) => `${v.id}: ${v.nodes[0]?.html}`)).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-    await page.screenshot({ path: `test-results/${info.project.name}${path.replaceAll("/", "-")}.png`, fullPage: true });
+    await page.screenshot({ path: `test-results/${info.project.name}${path.replaceAll(/[^a-z]+/g, "-")}.png`, fullPage: true });
   });
 }
 
@@ -64,8 +64,8 @@ test("chart, table and headline agree, by keyboard too", async ({ page }) => {
   await page.keyboard.press("ArrowRight");
   await expect(page.locator(".tip")).toContainText("2 days ahead");
   await page.getByText("Show as a table").click();
-  await expect(page.locator("tbody tr")).toHaveCount(7);
-  const cell = await page.locator("tbody tr").first().locator("td").first().innerText();
+  await expect(page.locator("#by-lead tbody tr")).toHaveCount(7);
+  const cell = await page.locator("#by-lead tbody tr").first().locator("td").first().innerText();
   await expect(page.locator("#takeaway")).toContainText(`${parseFloat(cell).toFixed(1)}° one day ahead`);
 });
 
@@ -168,4 +168,64 @@ test("the pipeline page cannot look healthy when it is not", async ({ page }) =>
   await page.clock.setFixedTime(after(72)); // and if the health job itself stops
   await page.reload();
   await expect(page.locator("#stale")).toContainText("This status is 3 days old");
+});
+
+const days = JSON.parse(readFileSync("tests/fixtures/days_2022.json", "utf8"));
+const forecast = (source: string, part: string, date: string, lead: number) => days.sources[source][part][((Date.parse(date) - Date.parse(days.start)) / 8.64e7) * 7 + lead - 1];
+test("a past day shows what was forecast 7 to 1 days ahead, and what happened", async ({ page }) => {
+  await page.goto("/history/?view=day&date=2022-12-23");
+  await expect(page.locator("h1")).toContainText("Fort Wayne reached -2° on December 23, 2022");
+  const cells = await page.locator("#weeks tbody tr", { hasText: "High: GFS" }).locator("td").allInnerTexts();
+  expect(cells).toEqual([...[7, 6, 5, 4, 3, 2, 1].map((n) => `${Math.round(forecast("openmeteo_gfs", "high", "2022-12-23", n))}°`), "-2°"]);
+  await page.getByRole("button", { name: "Day before" }).click();
+  await expect(page).toHaveURL(/date=2022-12-22/);
+  await expect(page.locator("h1")).toContainText("December 22, 2022");
+});
+
+test("past forecasts open on the latest day with results, and gaps are explained", async ({ page }) => {
+  await page.goto("/history/?view=day");
+  await expect(page.locator("h1")).toContainText(/reached .* on December (18|19), 2026/);
+  await page.locator("#date").fill("2015-05-01");
+  await expect(page.locator("#weeks")).toContainText("Past forecasts start on March 24, 2021");
+});
+
+test("each of the biggest misses opens its own day", async ({ page }) => {
+  await page.goto("/history/?view=day&date=2022-12-22");
+  const link = page.locator('.misses a[href*="date=2022"]').first(), text = await link.innerText();
+  await link.click();
+  await expect(page.locator("h1")).toContainText(text);
+});
+
+test("the other accuracy charts follow the choices, and headlines match the data", async ({ page }) => {
+  const charts = JSON.parse(readFileSync("tests/fixtures/charts.json", "utf8"));
+  await page.goto("/accuracy/?city=evansville&variable=temp_max");
+  await expect(page.locator("#more figure")).toHaveCount(3);
+  const rows = charts.rain.filter((r: { city_key: string; chance: number }) => r.city_key === "evansville" && r.chance === 30);
+  const wet = (100 * rows.reduce((t: number, r: { sum_observed: number }) => t + r.sum_observed, 0)) / rows.reduce((t: number, r: { n: number }) => t + r.n, 0);
+  await expect(page.locator("#more")).toContainText(`When MOS says 30%, it rains ${Math.round(wet)}% of the time`);
+  await page.getByText("Lean by month as a table").click();
+  await expect(page.locator("#more table").first().locator("tbody tr")).toHaveCount(12);
+});
+
+test("people against models stays hidden until every day ahead has 100 matched cases", async ({ page }) => {
+  const charts = JSON.parse(readFileSync("tests/fixtures/charts.json", "utf8"));
+  const official = (n: number) => ["nws_official", "nws_mos", "openmeteo_gfs"].flatMap((source_key, i) => [1, 2, 3, 4, 5, 6, 7].map((lead_days) => {
+    const count = lead_days === 7 ? n : 200;
+    return { city_key: "fort-wayne", variable_key: "temp_max", source_key, lead_days, n: count, sum_error: 0, sum_abs_error: count * (2 + i * 0.5), sum_sq_error: 0, first_date: "2026-12-20", last_date: "2027-07-01" };
+  }));
+  for (const [n, shown] of [[0, false], [99, false], [100, true]] as const) {
+    await page.unroute("**/charts.json");
+    await page.route("**/charts.json", (r) => r.fulfill({ json: { ...charts, official: n ? official(n) : [] } }));
+    await page.goto("/accuracy/");
+    await expect(page.locator("#more figure").first()).toBeVisible();
+    await expect(page.locator("#people")).toBeVisible({ visible: shown });
+  }
+  await expect(page.locator("#people")).toContainText("people beat the GFS model on the high by 1.0°");
+});
+
+test("accuracy still works when the newer charts are missing", async ({ page }) => {
+  await page.route("**/marts/v1/charts.json", (r) => r.abort());
+  await page.goto("/accuracy/");
+  await expect(page.locator("#by-lead svg[role=img]")).toBeVisible();
+  await expect(page.locator("#more figure")).toHaveCount(1);
 });

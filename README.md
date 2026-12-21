@@ -268,7 +268,7 @@ Every push runs the Python tests, checks the infrastructure templates, and opens
 
 | | |
 |---|---|
-| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, GFS and MOS accuracy since 2021, daily updates, pipeline status page, cost breaker |
+| ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, every past forecast for any day since 2021, GFS and MOS accuracy by days ahead, city, month and rain chance, daily updates, pipeline status page, cost breaker |
 | 🔨 Next | Scoring the official forecast as its days are checked |
 | 🗓️ Planned | Humans against models, past official forecasts from NOAA's archive, a pivot explorer with SQL in the browser |
 

@@ -1,11 +1,11 @@
+import { Values, frame, lineChart, narrow, real } from "./charts";
 import { CITIES, Observed, loadObserved } from "./data";
+import { latestDay, renderDay } from "./day";
 import { byId, choice, h, s } from "./dom";
 
-type Values = (number | null)[];
 const DAY = 8.64e7;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
 const show = (t: number, o: Intl.DateTimeFormatOptions) => new Date(t).toLocaleDateString("en-US", { timeZone: "UTC", ...o });
-const real = (v: Values) => v.filter((x): x is number => x != null);
 const mean = (v: Values) => { const r = real(v); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
 const total = (v: Values) => real(v).reduce((a, b) => a + b, 0);
 const degrees = (v: number | null) => (v === null ? "–" : `${Math.round(v)}°`);
@@ -20,49 +20,11 @@ export function weekOf(data: Observed, date: number, year: number): Week {
   return { year, days, high: pick(data.high), low: pick(data.low), rain: pick(data.rain), snow: pick(data.snow) };
 }
 
-const W = 440, H = 200, LEFT = 40, RIGHT = 10, TOP = 12, BOTTOM = 28;
-
-function frame(label: string, values: number[], count: number, ticks: [number, string][], width = W) {
-  const low = Math.floor(Math.min(...values) / 10) * 10, high = Math.max(low + 10, Math.ceil(Math.max(...values) / 10) * 10);
-  const x = (i: number) => LEFT + 8 + (i / (count - 1)) * (width - LEFT - RIGHT - 16);
-  const y = (v: number) => H - BOTTOM - ((v - low) / (high - low)) * (H - TOP - BOTTOM);
-  const svg = s("svg", { viewBox: `0 0 ${width} ${H}`, role: "img", "aria-label": label });
-  for (let v = low; v <= high; v += high - low > 50 ? 20 : 10) svg.append(s("line", { class: "grid", x1: LEFT, x2: width - RIGHT, y1: y(v), y2: y(v) }), s("text", { x: LEFT - 6, y: y(v) + 4, "text-anchor": "end" }, `${v}°`));
-  for (const [i, text] of ticks) svg.append(s("text", { x: x(i), y: H - 8, "text-anchor": "middle" }, text));
-  return { svg, x, y };
-}
-
-function draw(svg: Element, values: Values, style: string, x: (i: number) => number, y: (v: number) => number, dots = true) {
-  let path = "", pen = false;
-  values.forEach((v, i) => { if (v === null) pen = false; else { path += `${pen ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`; pen = true; } });
-  svg.append(s("path", { class: `series ${style}`, d: path }));
-  if (dots) values.forEach((v, i) => { if (v !== null) svg.append(s("circle", { class: `dot ${style}`, cx: x(i), cy: y(v), r: 4.5 })); });
-}
-
 function compare(title: string, key: "high" | "low", weeks: Week[], normal: Values) {
-  const first = weeks[0]!;
-  const values = [...weeks.flatMap((w) => real(w[key])), ...real(normal)];
-  if (!values.length) return h("figure", {}, h("figcaption", {}, h("strong", {}, title)), h("p", {}, "No records for these dates."));
-  const { svg, x, y } = frame(`${title}. The same values are in the table below.`, values, 7, first.days.map((t, i) => [i, show(t, { month: "short", day: "numeric" })]));
-  const cursor = s("line", { class: "cursor", y1: TOP, y2: H - BOTTOM, visibility: "hidden" });
-  svg.append(cursor);
-  draw(svg, normal, "normal", x, y, false);
-  [...weeks].reverse().forEach((w, i) => draw(svg, w[key], `s${weeks.length - i}`, x, y));
-  const legend = h("div", { class: "legend" });
-  const readers = [...weeks.map((w, i) => ({ name: String(w.year), style: `s${i + 1}`, values: w[key] })).filter((l) => real(l.values).length), { name: "Average since 1991", style: "normal", values: normal }].map((line) => {
-    const mark = s("svg", { viewBox: "0 0 16 4", "aria-hidden": "true" }), value = h("strong");
-    mark.append(s("line", { class: `key ${line.style}`, x1: 0, x2: 16, y1: 2, y2: 2 }));
-    legend.append(h("span", {}, mark, `${line.name} `, value));
-    return (i: number | null) => { value.textContent = i === null ? "" : degrees(line.values[i] ?? null); };
+  return lineChart({
+    title, read: degrees, ticks: weeks[0]!.days.map((t) => show(t, { month: "short", day: "numeric" })),
+    lines: [...weeks.map((w, i) => ({ name: String(w.year), style: `s${i + 1}`, values: w[key] })), { name: "Average since 1991", style: "normal", values: normal, plain: true }],
   });
-  svg.addEventListener("pointermove", (e) => {
-    const r = svg.getBoundingClientRect(), at = (((e as PointerEvent).clientX - r.left) * W) / r.width;
-    const i = Math.min(6, Math.max(0, Math.round(((at - LEFT - 8) / (W - LEFT - RIGHT - 16)) * 6)));
-    cursor.setAttribute("x1", String(x(i))); cursor.setAttribute("x2", String(x(i))); cursor.setAttribute("visibility", "visible");
-    readers.forEach((f) => f(i));
-  });
-  svg.addEventListener("pointerleave", () => { cursor.setAttribute("visibility", "hidden"); readers.forEach((f) => f(null)); });
-  return h("figure", {}, h("figcaption", {}, h("strong", {}, title), legend), svg as unknown as HTMLElement);
 }
 
 function card(w: Week, i: number) {
@@ -90,8 +52,9 @@ function everyYear(weeks: Week[], chosen: number[]) {
   const values = weeks.map((w) => (real(w.high).length === 7 ? mean(w.high) : null));
   const title = "Average high for this week, every year";
   if (real(values).length < 2) return h("div");
-  const { svg, x, y } = frame(`${title} since ${weeks[0]!.year}`, real(values), weeks.length, weeks.map((w, i): [number, string] => [i, String(w.year)]).filter(([i]) => weeks[i]!.year % 5 === 0), 900);
-  svg.append(s("path", { class: "series normal", d: `M${LEFT} ${y(mean(values)!)}H${900 - RIGHT}` }));
+  const width = narrow() ? 440 : 900;
+  const { svg, x, y } = frame(`${title} since ${weeks[0]!.year}`, real(values), weeks.length, weeks.map((w, i): [number, string] => [i, String(w.year)]).filter(([i]) => weeks[i]!.year % 5 === 0), width);
+  svg.append(s("path", { class: "series normal", d: `M40 ${y(mean(values)!)}H${width - 10}` }));
   values.forEach((v, i) => {
     if (v === null) return;
     const at = chosen.indexOf(weeks[i]!.year), dot = s("circle", { class: `dot ${at < 0 ? "climatology" : `s${at + 1}`}`, cx: x(i), cy: y(v), r: at < 0 ? 4 : 6 });
@@ -118,12 +81,21 @@ export async function historyPage() {
   const button = (label: string, act: () => void) => { const b = h("button", { type: "button" }, label); b.addEventListener("click", act); return b; };
   input.addEventListener("change", () => { if (input.value) go(Date.parse(input.value)); });
   const city = choice("city", "City", CITIES, () => void render());
-  byId("pick").append(h("label", { for: "date" }, "Week around"), input, button("Week before", () => go(date - 7 * DAY)), button("Week after", () => go(date + 7 * DAY)), button("This week", () => go(today)));
+  const view = choice("view", "View", [["weeks", "Same week in past years"], ["day", "Past forecasts for one day"]], () => void render());
+  const step = () => (view() === "day" ? DAY : 7 * DAY);
+  const label = h("label", { for: "date" }), before = button("", () => go(date - step())), after = button("", () => go(date + step()));
+  const newest = button("", async () => go(view() === "day" ? await latestDay(city(), today) : today));
+  byId("pick").append(label, input, before, after, newest);
   input.value = iso(date);
 
   async function render() {
-    const key = city(), when = date, data = await loadObserved(key);
-    if (key !== city() || when !== date) return; // a newer choice is already loading
+    const key = city(), kind = view();
+    [label.textContent, before.textContent, after.textContent, newest.textContent] = kind === "day" ? ["Day", "Day before", "Day after", "Latest day"] : ["Week around", "Week before", "Week after", "This week"];
+    if (kind === "day" && date === today) { date = await latestDay(key, today); input.value = iso(date); } // today is not over
+    const when = date, current = () => key === city() && when === date && kind === view(); // if not, a newer choice is already loading
+    if (kind === "day") return renderDay(key, when, current);
+    const data = await loadObserved(key);
+    if (!current()) return;
     const name = CITIES.find(([k]) => k === key)![1], year = new Date(date).getUTCFullYear();
     const weeks = [0, 1, 2].map((n) => weekOf(data, date, year - n));
     const firstYear = Number(data.start.slice(0, 4));

@@ -2,11 +2,13 @@
 import gzip
 import json
 import shutil
+from concurrent.futures import ProcessPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 
 import duckdb
 import pytest
 
+import conftest  # noqa: F401  the month-long worlds run in their own processes, which need its DuckDB setting too
 import world
 from pipeline import collect, transform
 from pipeline.store import FolderStore
@@ -66,20 +68,17 @@ def days():
     return [START + timedelta(days=n) for n in range(DAYS)]
 
 
-@pytest.fixture(scope="module")
-def clean(tmp_path_factory):
-    root = tmp_path_factory.mktemp("clean")
+def thirty_good_days(root):
     backfill(root)
     transform.run(root, world.CITIES, datetime(START.year, START.month, START.day, tzinfo=timezone.utc), rebuild=True)
     for day in days():
         one_day(root, day)
-    return root
 
 
-def test_thirty_bad_days_end_the_same_as_thirty_good_ones(clean, tmp_path):
+def thirty_bad_days(root):
     """One source down for 4 days, a changed format for 3, two fully missed days, a day run three times, a dead collector, a dead transform."""
-    backfill(tmp_path)
-    transform.run(tmp_path, world.CITIES, datetime(START.year, START.month, START.day, tzinfo=timezone.utc), rebuild=True)
+    backfill(root)
+    transform.run(root, world.CITIES, datetime(START.year, START.month, START.day, tzinfo=timezone.utc), rebuild=True)
 
     def outage(url, text):
         if "ncei" in url or "open-meteo" in url:
@@ -93,23 +92,43 @@ def test_thirty_bad_days_end_the_same_as_thirty_good_ones(clean, tmp_path):
         raise OSError("everything down")
     for n, day in enumerate(days()):
         if n in (3, 4, 5, 6):
-            one_day(tmp_path, day, outage)
+            one_day(root, day, outage)
         elif n in (9, 10, 11):
-            one_day(tmp_path, day, new_format)
+            one_day(root, day, new_format)
         elif n in (14, 15):
-            one_day(tmp_path, day, collecting=False, transforming=False)
+            one_day(root, day, collecting=False, transforming=False)
         elif n == 18:
-            one_day(tmp_path, day, times=3)
+            one_day(root, day, times=3)
         elif n == 20:
-            one_day(tmp_path, day, dead)
+            one_day(root, day, dead)
         elif n in (22, 23):
-            one_day(tmp_path, day, transforming=False)
+            one_day(root, day, transforming=False)
         else:
-            one_day(tmp_path, day)
+            one_day(root, day)
         if n == 10:  # the changed files are kept and reported, and the rest is still published
-            state = json.loads((tmp_path / "state/transform.json").read_text())["runs"][str(day)]
+            state = json.loads((root / "state/transform.json").read_text())["runs"][str(day)]
             assert state["ok"] and state["set_aside"]
-    assert facts(tmp_path) == facts(clean)
+
+
+@pytest.fixture(scope="module")
+def worlds(tmp_path_factory):
+    """Both months are slow and independent, so they are lived side by side."""
+    with ProcessPoolExecutor(2) as pool:
+        roots = [tmp_path_factory.mktemp(name) for name in ("clean", "bad")]
+        yield [(root, pool.submit(live, root)) for root, live in zip(roots, (thirty_good_days, thirty_bad_days))]
+
+
+@pytest.fixture(scope="module")
+def clean(worlds):
+    root, done = worlds[0]
+    done.result()
+    return root
+
+
+def test_thirty_bad_days_end_the_same_as_thirty_good_ones(clean, worlds):
+    root, done = worlds[1]
+    done.result()
+    assert facts(root) == facts(clean)
 
 
 def test_a_rebuild_from_raw_gives_the_same_answer_as_daily_updates(clean, tmp_path):
@@ -241,3 +260,68 @@ def test_an_airport_value_outside_noaas_record_is_not_scored():
     table(db, {"forecast": [], "observation": [("east", *r, "", "") for r in rows]})
     db.execute(transform.FACT_SQL.split("CREATE TABLE target")[0])
     assert db.execute("SELECT period, value FROM observed WHERE period <> 'daily' ORDER BY 2").fetchall() == [("night", 40.0), ("night", 49.0), ("day", 99.0)]
+
+
+def results(root):
+    """Open a published version the way a reader would."""
+    manifest = json.loads((root / "marts/v1/manifest.json").read_text())
+    db = duckdb.connect()
+    for name in ("fact_verification", "agg_cube"):
+        db.execute(f"CREATE TABLE {name} AS FROM '{(root / manifest['files'][name + '.parquet'].lstrip('/')).as_posix()}'")
+    return db, lambda name: json.loads((root / manifest["files"][name].lstrip("/")).read_text())
+
+
+def test_the_cube_equals_the_fact_table_at_every_grouping_level(clean):
+    db, _ = results(clean)
+    keys = {"city_key": "city_key", "lead_days": "lead_days", "month": "month(target_date)", "year": "year(target_date)"}
+    measures = {"sum_error": "error", "sum_abs_error": "abs_error", "sum_sq_error": "sq_error"}
+    for grouping in range(16):
+        kept = [k for i, k in enumerate(keys) if not grouping & (8 >> i)]  # a set bit means rolled up
+        by = ", ".join(["source_key", "variable_key", "period", *(keys[k] for k in kept)])
+        names = ", ".join(["source_key", "variable_key", "period", *kept])
+        cube = db.execute(f"SELECT {names}, n, {', '.join(measures)} FROM agg_cube WHERE grouping_id = {grouping} ORDER BY {names}").fetchall()
+        fact = db.execute(f"SELECT {by}, count(*), {', '.join(f'sum({m})' for m in measures.values())} FROM fact_verification GROUP BY {by} ORDER BY {by}").fetchall()
+        assert cube and len(cube) == len(fact)
+        for a, b in zip(cube, fact):
+            assert a[:-3] == b[:-3] and a[-3:] == pytest.approx(b[-3:], abs=1e-6)
+
+
+def test_past_forecasts_by_day_match_the_fact_table(clean):
+    db, read = results(clean)
+    files, checked = {}, 0
+    for source, city, variable, period, target, lead, forecast, observed in db.execute("""
+            SELECT source_key, city_key, variable_key, period, target_date, lead_days, forecast_value, observed_value FROM fact_verification
+            WHERE source_key NOT IN ('persistence', 'climatology')""").fetchall():
+        if name := transform.SHOWN.get((variable, period)):
+            key = f"days_{city}_{target.year}.json"
+            data = files[key] = files.get(key) or read(key)
+            at = (target - date.fromisoformat(data["start"])).days
+            assert data["sources"][source][name][at * 7 + lead - 1] == pytest.approx(forecast, abs=0.051)
+            assert data["actual"][name][at] == pytest.approx(observed, abs=0.051)
+            checked += 1
+    assert checked > 1000
+
+
+def test_chart_summaries_add_up(clean):
+    db, read = results(clean)
+    charts = read("charts.json")
+    assert sum(r["n"] for r in charts["rain"]) == db.execute("""SELECT count(*) FROM fact_verification
+        WHERE source_key IN ('nws_mos', 'nws_official') AND variable_key = 'precip_prob' AND period <> 'daily'""").fetchone()[0]
+    assert all(abs(r["sum_forecast"] / r["n"] - r["chance"] / 100) <= 0.0501 for r in charts["rain"])
+    counts = {}
+    for r in charts["official"]:
+        counts.setdefault((r["city_key"], r["variable_key"], r["lead_days"]), []).append(r["n"])
+    assert counts and all(len(n) == 3 and len(set(n)) == 1 for n in counts.values())  # the same cases for all three
+    assert charts["bias"] == []  # the made-up world has no full year
+
+
+def test_biggest_misses_are_the_biggest(clean):
+    db, read = results(clean)
+    misses = read("misses.json")
+    assert {m["source_key"] for m in misses} == {"nws_official", "nws_mos", "openmeteo_gfs"}
+    for city, source in {(m["city_key"], m["source_key"]) for m in misses}:
+        mine = [m for m in misses if (m["city_key"], m["source_key"]) == (city, source)]
+        top = db.execute("""SELECT max(abs_error) FROM fact_verification
+            WHERE city_key = ? AND source_key = ? AND variable_key LIKE 'temp%' AND period <> 'daily'""", [city, source]).fetchone()[0]
+        assert abs(mine[0]["forecast_value"] - mine[0]["observed_value"]) == pytest.approx(top, abs=0.002)
+        assert len({m["date"] for m in mine}) == len(mine) <= 5

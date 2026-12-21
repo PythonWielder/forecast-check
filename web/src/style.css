@@ -1,5 +1,5 @@
 @font-face { font-family: "Archivo"; src: url("@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2") format("woff2"); font-weight: 100 900; font-stretch: 62% 125%; font-display: swap; }
-:root { --ink: #1a2747; --soft: #4a5570; --sheet: #f3f8fc; --line: #d3dfe9; --edge: #e2764a; --gfs: #257de0; --mos: #f47230; --baseline: #66718a; }
+:root { --ink: #1a2747; --soft: #4a5570; --sheet: #f3f8fc; --line: #d3dfe9; --edge: #e2764a; --official: #6b3fa0; --gfs: #257de0; --mos: #f47230; --baseline: #66718a; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { min-width: 320px; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 0 1.25rem; background: linear-gradient(115deg, #9ccfee 50%, #73b5e5 50%) fixed; color: var(--ink); font: 400 1.0625rem/1.5 "Archivo", system-ui, sans-serif; }
 nav, main, footer { width: 100%; max-width: 60rem; }
@@ -89,6 +89,12 @@ figcaption strong { display: block; font-size: 1.1875rem; }
 .cross { stroke: var(--soft); }
 .series { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .dot { stroke: var(--sheet); stroke-width: 2; }
+.series.nws_official, .key.nws_official { stroke: var(--official); } .dot.nws_official, .fill.nws_official { fill: var(--official); }
+.fill.openmeteo_gfs { fill: var(--gfs); } .fill.nws_mos { fill: var(--mos); }
+.series.actual, .key.actual { stroke: var(--ink); } .grid.zero { stroke: var(--soft); }
+.misses { list-style: none; } .misses li + li { margin-top: .5rem; } .misses span { display: block; color: var(--soft); }
+.card h3 { font-size: 1.0625rem; } #people, #more { margin-top: 2.25rem; }
+.charts figcaption .small { display: block; }
 .series.openmeteo_gfs, .key.openmeteo_gfs { stroke: var(--gfs); } .dot.openmeteo_gfs { fill: var(--gfs); }
 .series.nws_mos, .key.nws_mos { stroke: var(--mos); } .dot.nws_mos { fill: var(--mos); }
 .series.climatology, .key.climatology, .series.persistence, .key.persistence { stroke: var(--baseline); } .dot.climatology, .dot.persistence { fill: var(--baseline); }
@@ -112,7 +118,8 @@ th:first-child { text-align: left; }
 @media (max-width: 40rem) {
   .plain td { white-space: normal; }
   nav { gap: 0 1.25rem; } nav .brand { flex-basis: 100%; }
-  .charts { grid-template-columns: 1fr; }
+  .charts { grid-template-columns: 1fr; } .charts text { font-size: 15px; }
+  #weeks th, #weeks td { padding-right: .6rem; }
   .days li { grid-template-columns: 1fr 1fr 1.6fr; }
   .days .when, .days .short, .days .record { grid-column: 1 / -1; }
 }

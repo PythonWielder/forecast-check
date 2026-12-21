@@ -63,18 +63,20 @@ export const pages = (assets) => ({
   }),
   "accuracy/index.html": shell({
     ...assets, path: "/accuracy/", title: "Accuracy – Indiana Forecast Check",
-    description: "How far off temperature forecasts are in Indiana, from one to seven days ahead.",
+    description: "How far off weather forecasts are in Indiana, by days ahead, city, month and chance of rain.",
     body: `
     <div id="accuracy" class="sheet">
       <h1 id="takeaway">How accurate are the forecasts?</h1>
       <div class="filters" id="filters"></div>
       <p class="notice" id="stale" role="status" hidden></p>
       <figure id="by-lead"></figure>
+      <figure id="people" hidden></figure>
+      <div class="charts" id="more"></div>
     </div>`,
   }),
   "history/index.html": shell({
     ...assets, path: "/history/", title: "Look back – Indiana Forecast Check",
-    description: "What the weather was this same week in past years, in five Indiana cities since 1991.",
+    description: "What the weather was in past years in five Indiana cities, and what was forecast for any day since 2021.",
     body: `
     <div id="history" class="sheet">
       <h1 id="takeaway">The same week in past years</h1>

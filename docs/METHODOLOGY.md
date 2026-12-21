@@ -47,3 +47,11 @@ Days ahead is the target date minus the issue date.
 1. Every update runs the checks listed on the [Pipeline page](https://weather.sharlay.com/pipeline/). If one fails, nothing is published.
 2. `scripts/independent_check.py` shares no code with the pipeline. It recomputes 100 random rows from each source straight from raw files. Its first run, on 2026-12-20, found a real mistake: normals near New Year included stray days from January 1991.
 3. A simulation runs 30 days with outages, a changed format, missed days and repeated runs. The result must equal 30 clean days, and a full rebuild must equal the daily updates.
+
+## Totals and charts
+
+- `agg_cube.parquet` holds counts and sums for every combination of city, days ahead, month and year. `grouping_id` says which of those are rolled up: 8 for city, 4 for days ahead, 2 for month and 1 for year, added together. Always read one `grouping_id` at a time. A test compares all 16 levels with the results table.
+- **Warm or cold by month** scores each source on all of its own forecasts, 1 to 7 days ahead together. A source joins once it has all twelve months.
+- **Rain chances** are rounded to the nearest 10% and compared with how often it rained. A point needs 30 forecasts.
+- **People against models** uses only cases that the official forecast, MOS and GFS all forecast. It appears once every day ahead has 100 of them.
+- **Biggest misses** lists each date once per city and source, at the lead that missed most.

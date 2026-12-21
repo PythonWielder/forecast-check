@@ -23,7 +23,17 @@ export interface Pipeline {
   sources: Record<string, { rows: number; first_date: string; last_date: string }>;
   days: { date: string; status: "good" | "partial" | "missed"; note: string }[];
 }
-interface Manifest { built_at: string; files: Record<string, string> }
+type Range = { rows: number; first_date: string; last_date: string };
+interface Manifest { built_at: string; files: Record<string, string>; sources: Record<string, Range> }
+/** One city and year. Forecasts run seven to a day, 1 to 7 days ahead. */
+type Parts = { high?: Series; low?: Series; rain?: Series };
+export interface Days { start: string; actual: Parts; normal: Parts; sources: Record<string, Parts> }
+export interface Miss { city_key: string; source_key: string; variable_key: string; date: string; lead_days: number; forecast_value: number; observed_value: number }
+export interface Charts {
+  bias: { city_key: string; variable_key: string; source_key: string; month: number; n: number; sum_error: number }[];
+  rain: { city_key: string; source_key: string; lead_days: number; chance: number; n: number; sum_forecast: number; sum_observed: number; first_date: string; last_date: string }[];
+  official: Cell[];
+}
 
 async function json<T>(url: string): Promise<T> {
   const r = await fetch(url);
@@ -34,7 +44,9 @@ export const loadPipeline = () => json<Pipeline>("/live/pipeline.json");
 export const loadLive = () => json<Live>("/live/current.json");
 export async function loadAccuracy() {
   const manifest = await json<Manifest>("/marts/v1/manifest.json");
-  return { builtAt: manifest.built_at, cells: await json<Cell[]>(manifest.files["accuracy.json"]!) };
+  const extra = manifest.files["charts.json"];
+  const [cells, charts] = await Promise.all([json<Cell[]>(manifest.files["accuracy.json"]!), extra ? json<Charts>(extra).catch(() => null) : null]);
+  return { builtAt: manifest.built_at, cells, charts };
 }
 /** Scores of the official forecast alone. */
 export async function loadTracks() {
@@ -43,9 +55,21 @@ export async function loadTracks() {
 
 export interface Observed { start: string; high: (number | null)[]; low: (number | null)[]; rain: (number | null)[]; snow: (number | null)[] }
 let files: Promise<Manifest> | undefined;
+const manifest = () => (files ??= json<Manifest>("/marts/v1/manifest.json"));
+const loaded = new Map<string, Promise<unknown>>();
+/** Moving from day to day stays in the same file, so keep it. */
+function once<T>(url: string) {
+  if (!loaded.has(url)) loaded.set(url, json<T>(url));
+  return loaded.get(url) as Promise<T>;
+}
+export async function loadDays(city: string, year: number) {
+  const url = (await manifest()).files[`days_${city}_${year}.json`];
+  return url ? once<Days>(url) : null;
+}
+export const loadMisses = async () => once<Miss[]>((await manifest()).files["misses.json"]!);
+export const loadSources = async () => (await manifest()).sources;
 export async function loadObserved(city: string) {
-  files ??= json<Manifest>("/marts/v1/manifest.json");
-  return json<Observed>((await files).files[`observed_${city}.json`]!);
+  return json<Observed>((await manifest()).files[`observed_${city}.json`]!);
 }
 
 export const SOURCE_NAMES: Record<string, string> = {

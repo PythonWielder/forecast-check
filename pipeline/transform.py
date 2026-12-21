@@ -246,6 +246,15 @@ CREATE TABLE dim_date AS
 CREATE TABLE dim_lead AS
     SELECT lead::INT AS lead_days, CASE WHEN lead <= 2 THEN '1-2 days' WHEN lead <= 4 THEN '3-4 days' ELSE '5-7 days' END AS lead_band
     FROM range(1, 8) AS l(lead) ORDER BY lead;
+
+-- Additive measures at every combination of city, days ahead, month and year. Read exactly one grouping_id at a time
+CREATE TABLE agg_cube AS
+    SELECT f.source_key, f.variable_key, f.period, f.city_key, f.lead_days, d.month, d.year,
+           GROUPING(f.city_key, f.lead_days, d.month, d.year)::INT AS grouping_id,
+           count(*) AS n, sum(f.error) AS sum_error, sum(f.abs_error) AS sum_abs_error, sum(f.sq_error) AS sum_sq_error
+    FROM fact_verification f JOIN dim_date d ON d.date_key = f.target_date
+    GROUP BY f.source_key, f.variable_key, f.period, CUBE (f.city_key, f.lead_days, d.month, d.year)
+    ORDER BY ALL;
 """
 
 # Each query lists rows that must not exist
@@ -328,6 +337,68 @@ def track_records(db):
         WHERE source_key = 'nws_official' AND variable_key LIKE 'temp%' GROUP BY ALL ORDER BY ALL"""))
 
 
+def chart_data(db):
+    """The other fixed charts. Each source joins by itself once it has enough history."""
+    return {
+        # grouping_id 5 is city by month, over every lead and year. A lean by season needs all twelve months
+        "bias": as_dicts(db.execute("""
+            SELECT city_key, variable_key, source_key, month, n, sum_error FROM agg_cube SEMI JOIN dim_source s ON s.source_key = agg_cube.source_key AND s.kind <> 'baseline'
+            WHERE grouping_id = 5 AND variable_key LIKE 'temp%' AND period <> 'daily'
+            QUALIFY count(*) OVER (PARTITION BY city_key, variable_key, source_key) = 12 ORDER BY ALL""")),
+        # Rain chances to the nearest 10%, against how often it rained
+        "rain": as_dicts(db.execute("""
+            SELECT city_key, source_key, lead_days, round(forecast_value * 10)::INT * 10 AS chance, count(*) AS n, sum(forecast_value) AS sum_forecast,
+                   sum(observed_value) AS sum_observed, min(target_date)::TEXT AS first_date, max(target_date)::TEXT AS last_date
+            FROM fact_verification SEMI JOIN dim_source s ON s.source_key = fact_verification.source_key AND s.kind <> 'baseline'
+            WHERE variable_key = 'precip_prob' AND period <> 'daily' GROUP BY ALL ORDER BY ALL""")),
+        # Humans against models, only where all three forecast the same thing
+        "official": as_dicts(db.execute("""
+            WITH matched AS (
+                SELECT * FROM fact_verification WHERE source_key IN ('nws_official', 'nws_mos', 'openmeteo_gfs') AND variable_key LIKE 'temp%' AND period <> 'daily'
+                QUALIFY count(*) OVER (PARTITION BY city_key, variable_key, target_date, period, lead_days) = 3)
+            SELECT city_key, variable_key, source_key, lead_days, count(*) AS n, sum(error) AS sum_error, sum(abs_error) AS sum_abs_error, sum(sq_error) AS sum_sq_error,
+                   min(target_date)::TEXT AS first_date, max(target_date)::TEXT AS last_date
+            FROM matched GROUP BY ALL ORDER BY ALL""")),
+    }
+
+
+SHOWN = {("temp_max", "day"): "high", ("temp_min", "night"): "low", ("precip_prob", "day"): "rain", ("precip_event", "day"): "rain"}
+
+
+def forecast_days(db, city):
+    """(year, what each source said about every day of it and what happened). Lists run day by day, forecasts seven to a day, 1 to 7 days ahead."""
+    first, last = db.execute("SELECT min(obs_date), max(obs_date) FROM target WHERE city_key = ? AND period <> 'daily'", [city]).fetchone()
+    for year in range(first.year, last.year + 1) if first else ():
+        start, end = max(first, date(year, 1, 1)), min(last, date(year, 12, 31))
+        size, out = (end - start).days + 1, {"start": start.isoformat(), "actual": {}, "normal": {}, "sources": {}}
+        span = [city, start, end]
+
+        def put(into, variable, period, at, value, length):
+            if name := SHOWN.get((variable, period)):
+                into.setdefault(name, [None] * length)[at] = round(value, 2 if name == "rain" else 1)
+        for table, key in (("target", "actual"), ("normal", "normal")):
+            for variable, period, day, value in db.execute(f"SELECT variable_key, period, obs_date, value FROM {table} WHERE city_key = ? AND obs_date BETWEEN ? AND ?", span).fetchall():
+                put(out[key], variable, period, (day - start).days, value, size)
+        for source, variable, period, day, lead, value in db.execute("""
+                SELECT source_key, variable_key, period, target_date, lead_days, value FROM candidate
+                WHERE source_key NOT IN ('persistence', 'climatology') AND value IS NOT NULL AND lead_days BETWEEN 1 AND 7
+                  AND city_key = ? AND target_date BETWEEN ? AND ? ORDER BY ALL""", span).fetchall():
+            put(out["sources"].setdefault(source, {}), variable, period, (day - start).days * 7 + lead - 1, value, size * 7)
+        yield year, out
+
+
+def biggest_misses(db):
+    """The five worst days for each city and source, one entry a day."""
+    return as_dicts(db.execute("""
+        WITH worst AS (
+            SELECT f.* FROM fact_verification f SEMI JOIN dim_source s ON s.source_key = f.source_key AND s.kind <> 'baseline'
+            WHERE variable_key LIKE 'temp%' AND period <> 'daily'
+            QUALIFY row_number() OVER (PARTITION BY source_key, city_key, target_date ORDER BY abs_error DESC, lead_days, variable_key) = 1)
+        SELECT city_key, source_key, variable_key, target_date::TEXT AS date, lead_days, forecast_value, observed_value
+        FROM worst QUALIFY row_number() OVER (PARTITION BY source_key, city_key ORDER BY abs_error DESC, target_date DESC) <= 5
+        ORDER BY city_key, source_key, abs_error DESC, target_date DESC"""))
+
+
 def observed_history(db, city):
     """Every day since 1991, gaps included, as plain lists a browser can read without a database."""
     rows = db.execute("""
@@ -347,15 +418,19 @@ def publish(db, root, now):
     version = now.strftime("%Y%m%dT%H%M%SZ")
     folder = Path(root) / "marts/v1" / version
     folder.mkdir(parents=True, exist_ok=True)
-    for table in ("fact_verification", "dim_city", "dim_date", "dim_source", "dim_variable", "dim_lead"):
+    for table in ("fact_verification", "dim_city", "dim_date", "dim_source", "dim_variable", "dim_lead", "agg_cube"):
         db.execute(f"COPY {table} TO '{(folder / table).as_posix()}.parquet' (FORMAT PARQUET, COMPRESSION ZSTD)")
 
     def save(name, value):
         (folder / name).write_text(json.dumps(value, separators=(",", ":")), encoding="utf-8")
     save("accuracy.json", accuracy_summary(db))
     save("track.json", track_records(db))
+    save("charts.json", chart_data(db))
+    save("misses.json", biggest_misses(db))
     for (city,) in db.execute("SELECT city_key FROM dim_city").fetchall():
         save(f"observed_{city}.json", observed_history(db, city))
+        for year, days in forecast_days(db, city):
+            save(f"days_{city}_{year}.json", days)
     manifest = {
         "version": version, "built_at": now.isoformat(timespec="seconds"),
         "files": {p.name: f"/marts/v1/{version}/{p.name}" for p in sorted(folder.iterdir())},
