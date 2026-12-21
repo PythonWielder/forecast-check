@@ -10,6 +10,19 @@ All windows use local standard time, all year. Evansville is on Central time; th
 | `day` | Highs 7 AM to 7 PM. Rain 12 to 24 UTC | Every source, on the Accuracy page |
 | `night` | Lows 7 PM to 8 AM. Rain 0 to 12 UTC | Every source, on the Accuracy page |
 
+```mermaid
+gantt
+    title One date in local standard time
+    dateFormat YYYY-MM-DD HH:mm
+    axisFormat %H:%M
+    section daily
+    Midnight to midnight :2026-01-10 00:00, 2026-01-11 00:00
+    section night
+    Low, 7 PM the evening before to 8 AM :2026-01-09 19:00, 2026-01-10 08:00
+    section day
+    High, 7 AM to 7 PM :2026-01-10 07:00, 2026-01-10 19:00
+```
+
 - `day` and `night` are the windows official forecasts and MOS use. The gridpoint data confirms them: each high starts at 7 AM standard time and lasts 13 hourly values, each low at 7 PM and lasts 14.
 - **A night belongs to the date it ends on.** Tonight's low is therefore a forecast for tomorrow, one day ahead.
 - Rain chance comes from the official 12-hour periods, which run 6 to 6 by the clock on the wall. They are scored on the fixed UTC windows, so in summer the two differ by an hour.

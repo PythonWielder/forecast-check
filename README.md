@@ -4,6 +4,7 @@
 
 **How accurate are weather forecasts in Indiana, where are they least reliable, and do human forecasters beat the models?**
 
+[![Data last updated](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fweather.sharlay.com%2Fmarts%2Fv1%2Fmanifest.json&query=%24.built_at&label=data%20updated&color=257de0)](https://weather.sharlay.com/pipeline/)
 [![Check](https://github.com/PythonWielder/forecast-check/actions/workflows/check.yml/badge.svg)](https://github.com/PythonWielder/forecast-check/actions/workflows/check.yml)
 
 ### [▶ See it live at weather.sharlay.com](https://weather.sharlay.com)
@@ -14,15 +15,19 @@
 |:---:|:---:|
 | **Look back**<br>The same week in past years, since 1991 | **Accuracy**<br>How fast forecasts fade |
 
+[![The Explore page: a chart of average miss by days ahead, beside panels for choosing rows, columns and filters](docs/img/explore.png)](https://weather.sharlay.com/explore/)
+
+**Explore**<br>Pivot, chart and query more than a million scored forecasts in the browser
+
 </div>
 
 Weather sites show you a forecast and forget it. This one keeps every official forecast and checks it against what happened.
 
 | At a glance | |
 |---|---|
-| **Data** | 180,166 forecasts from the GFS model and 290,008 from MOS, its corrected version, checked across five cities from March 2021 and measured against simple guesses. Daily weather records from 1991 |
+| **Data** | 935,966 forecasts checked against what happened in five cities since March 2021: 397,299 from the GFS model, 290,008 from MOS, its corrected version, and 248,659 from the National Weather Service. Two simple guesses are scored beside them (counted December 21, 2026). Daily weather records from 1991 |
 | **Pipeline** | Python and DuckDB on AWS Lambda and S3. No servers, no databases |
-| **Website** | TypeScript with hand-drawn SVG charts. No framework, no tracking |
+| **Website** | TypeScript with hand-drawn SVG charts. No framework, no tracking. The Explore page adds [Perspective and DuckDB, running in the browser](docs/adr/0002-pivot-in-the-browser.md) |
 | **Trust** | A second program, sharing no code with the first, recalculates random results from the raw files |
 | **Upkeep** | Collects, checks and publishes itself every day. Catches up after missed days and emails when something needs a person |
 | **Cost** | [About $0.11 a month](docs/COST.md), with a breaker that shuts it down if that goes wrong |
@@ -202,6 +207,8 @@ erDiagram
     }
 ```
 
+The [data model](docs/DATA_MODEL.md) explains every column, and [the cube](docs/CUBE.md) shows how totals at all 16 levels come from one statement.
+
 Charts read stored sums and counts and divide at the last moment, because averaging averages gives wrong answers.
 
 ## A project that can't run up a bill
@@ -267,7 +274,7 @@ pipeline/health.py       daily job: status page and emails
 scripts/                 backfill, NOAA's forecast archive, independent check, publishing
 infra/                   cost breaker, hosting and jobs, as CloudFormation
 web/                     the site and its browser tests
-docs/                    sources, method and operations
+docs/                    architecture, data model, method, sources, operations, cost and decisions
 ```
 
 Every push runs the Python tests, checks the infrastructure templates, and opens the site in a real browser at desktop and phone sizes, including outages, stale data and accessibility.
@@ -277,9 +284,13 @@ Every push runs the Python tests, checks the infrastructure templates, and opens
 | | |
 |---|---|
 | ✅ Working | Hourly forecast and archive, today and tomorrow charts, look back to 1991, every past forecast for any day since 2021, people against models since 2021, accuracy by days ahead, city, month and rain chance, daily updates, pipeline status page, cost breaker, a pivot explorer with SQL in the browser |
-| 🔨 Next | Final polish of the docs and a fresh-clone test |
+| 🔨 Later | Compare the first real AWS bill with the estimate, and our own archive with NOAA's once both cover the same 30 days |
 
-Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_SPEC.md). More on [where the data comes from](docs/SOURCES.md).
+Details are in [PROGRESS.md](PROGRESS.md) and [the full plan](WEATHER_DASHBOARD_SPEC.md). 
+
+**Read more:** [architecture](docs/ARCHITECTURE.md) · [data model](docs/DATA_MODEL.md) · [the cube](docs/CUBE.md) · [method](docs/METHODOLOGY.md) · [sources](docs/SOURCES.md) · [operations](docs/OPERATIONS.md) · [cost](docs/COST.md) · [decisions](docs/adr/README.md)
+
+**How it was built:** by Claude Code, working from [the plan](WEATHER_DASHBOARD_SPEC.md). The results were checked with the independent recalculation, the 30-day failure simulation and the browser tests described above.
 
 **Known limits:** five airports, not all of Indiana. NOAA's daily records arrive about two weeks late. Lafayette has almost no snowfall records since 1998.
 

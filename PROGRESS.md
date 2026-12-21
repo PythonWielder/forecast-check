@@ -13,9 +13,10 @@ To resume: read `WEATHER_DASHBOARD_SPEC.md` and this file, then continue. The ow
 - Milestone 3 (2026-12-21): `agg_cube` in `pipeline/transform.py`, past forecasts for one day and the biggest misses on the Look back page (`web/src/day.ts`), and charts by city, month and rain chance on the Accuracy page (`web/src/more.ts`). The people-against-models chart is built and stays hidden until every day ahead has 100 matched cases
 - Milestone 4 (2026-12-21): official forecasts since March 2021 from NOAA's archive (`scripts/ndfd.py`), run on the owner's PC at no AWS cost. People beat both models at every day ahead. The independent check covers them
 - Milestone 5 (2026-12-21): Explore page (`web/src/explore.ts`, `presets.ts`). DuckDB-Wasm holds `explore.parquet` in the visitor's browser and answers both Perspective and the SQL box, so AWS only serves files. Every ready-made view is tested against the pipeline's own numbers
+- Milestone 6 (2026-12-21): `CLAUDE.md`, `docs/ARCHITECTURE.md`, `DATA_MODEL.md`, `CUBE.md` and `docs/adr/`, new screenshots, README numbers recounted
 
 ## Next
-1. Milestone 6.
+1. Look at Explore on a real iPhone or Mac.
 2. Trigger pause-all, shutdown and the remaining alarms for real, only once the owner agrees: it takes the site offline. Pausing one job was tested for real.
 3. Compare the first real bill with `docs/COST.md`.
 
@@ -52,6 +53,7 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 - `@duckdb/duckdb-wasm` stays on 1.32.0, the newest stable version Perspective accepts.
 
 ## Known problems
+- GitHub's machines have no WebGL in Firefox, so there too Explore correctly shows a table.
 - Playwright's WebKit draws nothing for Explore's charts, on Windows and Linux, without an error. So the page checks the picture and shows the same view as a table when it is empty. Not seen on a real Safari yet.
 - On Explore, colors follow the alphabetical order of what is shown. The ready-made views match the other pages; a view that leaves out a source may not.
 - README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.

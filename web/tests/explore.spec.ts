@@ -58,7 +58,9 @@ test("the chart is really drawn, in the colors of the other pages, or shown as a
   await open(page);
   const viewer = page.locator("#viewer");
   if ((await page.locator("#about").textContent())!.includes("Shown as a table")) {
-    expect(browserName).toBe("webkit"); // its test builds draw nothing, on Windows and Linux
+    // Playwright's WebKit draws nothing. Firefox may only do this on a machine without WebGL, such as GitHub's
+    const webgl = await page.evaluate(() => { try { return !!new OffscreenCanvas(1, 1).getContext("webgl2"); } catch { return false; } });
+    expect(browserName === "webkit" || (browserName === "firefox" && !webgl)).toBe(true);
     expect(await viewer.evaluate(async (v) => (await (v as Viewer).save()).plugin)).toBe("Datagrid");
     return;
   }
