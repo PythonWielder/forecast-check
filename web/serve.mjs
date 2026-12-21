@@ -21,4 +21,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(404, { "content-type": "text/html" }).end(await readFile("dist/404.html"));
   }
-}).listen(process.env.PORT ?? 4173);
+}).listen(4173, () => console.log("http://localhost:4173"));

@@ -52,7 +52,7 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 - `@duckdb/duckdb-wasm` stays on 1.32.0, the newest stable version Perspective accepts.
 
 ## Known problems
-- Explore's charts need `OffscreenCanvas`. Browsers without it, including Playwright's WebKit on Windows, get the same view as a table. Charts have not been seen on a real Safari yet.
+- Playwright's WebKit draws nothing for Explore's charts, on Windows and Linux, without an error. So the page checks the picture and shows the same view as a table when it is empty. Not seen on a real Safari yet.
 - On Explore, colors follow the alphabetical order of what is shown. The ready-made views match the other pages; a view that leaves out a source may not.
 - README numbers are written by hand from the charts. Recheck them whenever the charts are redrawn.
 - The airport data has 22 values dropped because they disagree with NOAA's record. They are real gaps, not errors to fix.

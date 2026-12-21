@@ -68,13 +68,16 @@ function download(name: string, text: string) {
 }
 const say = (text: string) => { byId("said").textContent = text; };
 
-/** The charts are drawn off screen, which a few browsers cannot do. The same view still works as a table. */
-function canDraw() {
-  try {
-    return !!new OffscreenCanvas(1, 1).getContext("webgl2");
-  } catch {
-    return false;
+/** Some browsers accept the chart, report no error and draw nothing. So look for colored lines in the picture itself. */
+async function drew(viewer: HTMLElement) {
+  for (let i = 0; i < 40; i++) {
+    const chart = [...viewer.querySelectorAll("*")].find((e) => e.tagName.startsWith("PERSPECTIVE-VIEWER-CHARTS"));
+    const canvas = (chart?.shadowRoot ?? chart)?.querySelector<HTMLCanvasElement>(".webgl-canvas");
+    const pixels = canvas?.width && canvas.height ? canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data : null;
+    for (let p = 0; pixels && p < pixels.length; p += 4) if (pixels[p + 3]! > 200 && Math.max(pixels[p]!, pixels[p + 1]!, pixels[p + 2]!) - Math.min(pixels[p]!, pixels[p + 1]!, pixels[p + 2]!) > 60) return true;
+    await new Promise((r) => setTimeout(r, 75));
   }
+  return false;
 }
 
 async function explorer(main: AsyncDuckDBConnection) {
@@ -82,8 +85,9 @@ async function explorer(main: AsyncDuckDBConnection) {
   const client = await perspective.worker(port as never);
   const viewer = byId("viewer") as unknown as Viewer, buttons = [...document.querySelectorAll<HTMLInputElement>("#presets input")];
   const roomy = matchMedia("(min-width: 64rem)").matches;
-  const draws = canDraw();
-  let usual = "", busy = false;
+  let usual = "", busy = false, draws = true, checked = false;
+  // This way of drawing leaves a picture the page can read back
+  (customElements.get("perspective-viewer-charts-y-line") as unknown as { setBlitMode(mode: "blit"): void }).setBlitMode("blit");
 
   const show = async (view: View) => {
     busy = true;
@@ -94,11 +98,15 @@ async function explorer(main: AsyncDuckDBConnection) {
       busy = false;
     }
   };
-  const preset = async (key: string) => {
+  const preset = async (key: string): Promise<void> => {
     const p = PRESETS[key]!;
     buttons.forEach((b) => (b.checked = b.value === key));
     byId("about").textContent = p.about + (draws || p.view.plugin === "Datagrid" ? "" : " Shown as a table, because this browser cannot draw the chart.");
     await show({ ...p.view, title: p.name });
+    if (!checked && p.view.plugin !== "Datagrid") {
+      checked = true;
+      if (!(draws = await drew(viewer))) return preset(key);
+    }
     usual = JSON.stringify(kept(await viewer.save()));
   };
   const address = (view: string, custom = "") => {
@@ -109,7 +117,7 @@ async function explorer(main: AsyncDuckDBConnection) {
   };
   const custom = () => {
     buttons.forEach((b) => (b.checked = false));
-    byId("about").textContent = "Your own view. The link in the address bar opens it again.";
+    byId("about").textContent = "Your own view. The link in the address bar opens it again." + (draws ? "" : " This browser cannot draw the charts, so use the Datagrid.");
   };
 
   await viewer.load(client);
