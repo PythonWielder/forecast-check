@@ -24,6 +24,8 @@ stateDiagram-v2
 
 Held means the last good results stay up. Lambda retries a crashed job twice, and the next day's run catches up on whatever was missed, 60 days at a time. The transform refuses to run within five minutes of its last recorded run, good or bad, so wait that long before running it again by hand.
 
+A source that does not answer is skipped after about two minutes, and the download stops starting new requests after six, so a slow source cannot trip the cost breaker. If every daily source stops at once, check whether the breaker paused the download: its log group is `/aws/lambda/forecast-check-breaker`.
+
 What it costs, and the worst case: [COST.md](COST.md).
 
 ## Emails

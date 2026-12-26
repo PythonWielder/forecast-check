@@ -15,20 +15,25 @@ from pathlib import Path
 STATE_KEY = "state/collect.json"
 LEADS = range(1, 8)
 CATCH_UP_DAYS = 60  # the most one run asks for. After a longer outage, each run takes the next 60 days
+# The cost breaker pauses this job after 25 minutes of running in one hour, and a run where everything fails is retried twice.
+# So one address gets about 2 minutes, a source that does not answer is skipped, and no request starts after 6 minutes.
+RETRY_SECONDS = 90
+RUN_SECONDS = 360
 IEM = "https://mesonet.agron.iastate.edu/cgi-bin/request"
 
 
-def fetch(url, tries=4):
+def fetch(url, tries=4, retry_seconds=RETRY_SECONDS):
     request = urllib.request.Request(url, headers={"User-Agent": os.environ["USER_AGENT"]})
+    began = time.monotonic()
     for attempt in range(tries):
         try:
             with urllib.request.urlopen(request, timeout=60) as response:
                 return response.read().decode("utf-8")
         except urllib.error.HTTPError as e:
-            if attempt == tries - 1 or (e.code < 500 and e.code != 429):
+            if attempt == tries - 1 or time.monotonic() - began > retry_seconds or (e.code < 500 and e.code != 429):
                 raise
         except OSError:
-            if attempt == tries - 1:
+            if attempt == tries - 1 or time.monotonic() - began > retry_seconds:
                 raise
         time.sleep(10 * (attempt + 1))
 
@@ -93,14 +98,21 @@ def record(city, product, url, text, stamp):
                                 "sha256": hashlib.sha256(text.encode()).hexdigest()}, "body": text})
 
 
-def run(store, cities, now=None, get=fetch, sleep=time.sleep):
+def run(store, cities, now=None, get=fetch, sleep=time.sleep, clock=time.monotonic):
+    began = clock()
     now = now or datetime.now(timezone.utc)
     stamp, run_id, today = now.isoformat(timespec="seconds"), now.strftime("%Y%m%dT%H%M%SZ"), now.date()
     state = store.read_json(STATE_KEY) or {"good_through": {}, "runs": {}}
-    result, problems = {}, []
+    # Every source starts at zero and the state is saved after each one, so a run that is cut off keeps what it got
+    result, problems = {name: {"good": 0, "of": len(cities)} for name, *_ in SOURCES}, []
+    # A repeated run on the same day replaces that day's entry
+    state["runs"][today.isoformat()] = {"at": stamp, "sources": result}
+    state["runs"] = dict(sorted(state["runs"].items())[-400:])
     for name, source, product, address, again, pause, check in SOURCES:
-        good = 0
         for city in cities:
+            if clock() - began > RUN_SECONDS:
+                problems.append(f"{name}, {city['city_key']}: skipped, the run was taking too long")
+                continue
             key = f"{source}/{product}/{city['city_key']}"
             through = date.fromisoformat(state["good_through"].get(key, today.isoformat()))
             first = min(through, today) - timedelta(days=again)
@@ -112,15 +124,13 @@ def run(store, cities, now=None, get=fetch, sleep=time.sleep):
                                 record(city, product, url, text, stamp))
                 check(text)
                 state["good_through"][key] = last.isoformat()
-                good += 1
+                result[name]["good"] += 1
             except Exception as e:
                 problems.append(f"{name}, {city['city_key']}: {type(e).__name__} {e}"[:200])
+                if isinstance(e, OSError) and not isinstance(e, urllib.error.HTTPError):
+                    break  # no answer at all: the other cities would only wait too. The next run catches up
             sleep(pause)
-        result[name] = {"good": good, "of": len(cities)}
-    # A repeated run on the same day replaces that day's entry
-    state["runs"][today.isoformat()] = {"at": stamp, "sources": result}
-    state["runs"] = dict(sorted(state["runs"].items())[-400:])
-    store.write_json(STATE_KEY, state)
+        store.write_json(STATE_KEY, state)
     print(json.dumps({"sources": result, "problems": problems}))
     if not any(r["good"] for r in result.values()):
         raise RuntimeError("no source could be reached")  # a failed run, so it is retried

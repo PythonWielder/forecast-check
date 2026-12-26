@@ -53,6 +53,9 @@ AWS commands need a browser sign-in that lasts up to 12 hours: `aws login --prof
 - Explore: Perspective reads from DuckDB through its virtual server, so its own 2.7 MB engine is never downloaded. Libraries are self-hosted, stored Brotli-compressed under `assets/packed/`, and total about 11 MB with the data. That page alone has a looser security policy (WebAssembly, `blob:` workers, inline styles), still with no `eval` and no other sites. DuckDB's Parquet reader is in `web/vendor/`.
 - `@duckdb/duckdb-wasm` stays on 1.32.0, the newest stable version Perspective accepts.
 
+## Outages
+- 2026-12-24 to 2026-12-26: NOAA's daily records hung, the download ran out of time twice, and the cost breaker paused it, which stopped all five daily sources. Fixed in `pipeline/collect.py`: a silent source is skipped, runs are kept short, and progress is saved after each source.
+
 ## Known problems
 - GitHub's machines have no WebGL in Firefox, so there too Explore correctly shows a table.
 - Playwright's WebKit draws nothing for Explore's charts, on Windows and Linux, without an error. So the page checks the picture and shows the same view as a table when it is empty. Not seen on a real Safari yet.

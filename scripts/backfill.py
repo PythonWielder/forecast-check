@@ -24,7 +24,7 @@ def save(source, product, city, label, url, pause):
     path = ROOT / f"data/raw/source={source}/product={product}/ingest_date=backfill/{city['city_key']}_{label}.json.gz"
     if path.exists():
         return
-    text = collect.fetch(url, tries=8)
+    text = collect.fetch(url, tries=8, retry_seconds=3600)
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_suffix(".part")
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")

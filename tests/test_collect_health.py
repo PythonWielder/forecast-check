@@ -63,6 +63,65 @@ def test_a_changed_format_is_saved_but_not_counted_as_good(tmp_path):
     assert state["runs"]["2026-03-01"]["sources"]["NOAA daily records"]["good"] == 0
 
 
+def test_a_source_that_hangs_does_not_take_the_rest_down(tmp_path):
+    """December 24, 2026: NOAA stopped answering, the job ran out of time twice, and the cost breaker paused it."""
+    store, clock, asked = FolderStore(tmp_path), [0], []
+
+    def get(url):
+        asked.append(url)
+        if "ncei" in url:
+            clock[0] += 130
+            raise TimeoutError("timed out")
+        return world.answer(url, NOW.replace(tzinfo=None))
+    collect.run(store, world.CITIES, NOW, get, lambda s: None, lambda: clock[0])
+    sources = store.read_json(collect.STATE_KEY)["runs"]["2026-03-01"]["sources"]
+    assert sum("ncei" in u for u in asked) == 1
+    assert sources.pop("NOAA daily records")["good"] == 0
+    assert len(sources) == 4 and all(s["good"] == s["of"] == len(world.CITIES) for s in sources.values())
+
+
+def test_three_failed_runs_stay_under_the_cost_breaker(tmp_path):
+    clock = [0]
+
+    def get(url):
+        clock[0] += 130
+        raise TimeoutError("timed out")
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            collect.run(FolderStore(tmp_path), world.CITIES, NOW, get, lambda s: clock.__setitem__(0, clock[0] + s), lambda: clock[0])
+    assert clock[0] < 1500
+
+
+def test_a_run_that_is_cut_off_keeps_what_it_got(tmp_path):
+    store = FolderStore(tmp_path)
+
+    def get(url):
+        if "ncei" in url:
+            raise KeyboardInterrupt  # stands in for the job being stopped
+        return world.answer(url, NOW.replace(tzinfo=None))
+    with pytest.raises(KeyboardInterrupt):
+        collect.run(store, world.CITIES, NOW, get, lambda s: None)
+    state = store.read_json(collect.STATE_KEY)
+    assert state["good_through"]["openmeteo_gfs/previous_runs/east"] == "2026-03-01"
+    assert state["runs"]["2026-03-01"]["sources"]["NOAA daily records"] == {"good": 0, "of": len(world.CITIES)}
+
+
+def test_one_address_is_not_retried_for_long(monkeypatch):
+    clock, calls = [0], []
+
+    def hang(request, timeout):
+        calls.append(timeout)
+        clock[0] += timeout
+        raise TimeoutError("timed out")
+    monkeypatch.setenv("USER_AGENT", "test")
+    monkeypatch.setattr(collect.urllib.request, "urlopen", hang)
+    monkeypatch.setattr(collect.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(collect.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    with pytest.raises(TimeoutError):
+        collect.fetch("https://example.invalid")
+    assert len(calls) == 2 and clock[0] <= 130
+
+
 class Inbox(list):
     def __call__(self, subject, message):
         self.append((subject, message))
